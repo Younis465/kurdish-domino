@@ -114,3 +114,6 @@ span.won{display:inline-flex}.won.lost{background:#f3c9c4;color:#8c1218}#score e
 @media(max-height:520px) and (min-width:560px){#pile,#pile:empty{left:32px;width:36px;gap:2px}#pile i{width:15px}.game[data-n]:is([data-n="2"],[data-n="3"]) #chain{left:66px;bottom:12px}}
 #pile b{display:grid;place-items:center;min-width:30px;padding:0 4px;line-height:20px}
 @media(min-width:1200px){[dir=rtl] #hand{padding-left:346px}[dir=ltr]:root #hand{padding-right:346px}}
+/* throwing things */
+.things{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.things button{display:grid;justify-items:center;gap:2px;padding:9px 2px 7px;border-radius:16px;background:#f0e2c2;font-weight:700;font-size:13.500px;line-height:1.4}.things button:active{transform:scale(.93)}.things span{font-size:34px;line-height:1.25}
+.fly{position:fixed;inset:0;z-index:25;pointer-events:none;overflow:hidden;direction:ltr}.fly>span{position:absolute;left:0;top:0;font-size:40px;line-height:1}.fly .bit{font-size:24px}.mark{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;line-height:1}.mark svg{width:100%;height:100%;filter:drop-shadow(0 3px 3px #0007)}

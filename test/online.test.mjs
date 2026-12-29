@@ -233,6 +233,7 @@ try {
     await a.do('search', { cap: 2, stake: 100 }); await b.do('search', { cap: 2, stake: 50 }); await c.do('search', { cap: 2 }); await sleep(200); for (const p of [a, b, c]) assert.equal(p.room.seats.filter(Boolean).length, 1);
     await b.do('leave'); await c.do('leave'); await b.do('search', { cap: 2, stake: 100 }); await until(() => a.room.g && b.room.g, 'staked game', 8000);
     assert.equal(a.room.pot, 200); assert.deepEqual((await all()).slice(0, 2), [was[0] - 100, was[1] - 100]);
+    await a.do('throw', { to: b.room.you, what: 'egg' }); await until(() => b.raw.some(x => x.includes('"t":"throw"')), 'egg'); await a.no('throw', { to: a.room.you, what: 'egg' }, 'bad'); await a.no('throw', { to: b.room.you, what: 'brick' }, 'bad'); await c.no('throw', { to: 0, what: 'egg' }, 'noroom');
     await b.do('leave'); await until(() => a.room.g.phase === 'over', 'won by staying'); assert.equal(a.room.pay, 100); assert.equal(a.room.g.result.kind, 'left'); assert.deepEqual((await all()).slice(0, 2), [was[0] + 100, was[1] - 100]); await a.no('again', {}, 'owner'); await a.do('leave');
     ok('coins game: only the same amount is matched, both pay in, and whoever stays takes it all');
     was = await all(); await Promise.all([a, b, c, e].map(p => p.do('search', { cap: 4, stake: 50 }))); await until(() => [a, b, c, e].every(p => p.room?.g), 'four for coins', 8000);

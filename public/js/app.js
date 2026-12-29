@@ -2,6 +2,7 @@ import { t, num, setLang, getLang, LANGS, LANG_NAMES, errText, date } from './i1
 import { avatar, teahouse, tile, back, weave, RUGS, CLOTH, SKIN, HAIR } from './art.js';
 import { TABLES, REWARD, GIFT, STAKES } from './prices.js';
 import { api, ask, connect, disconnect, listen } from './net.js';
+import { fly, THINGS, LOOK } from './throw.js';
 import * as S from './sound.js';
 import * as V from './voice.js';
 import { fit } from './layout.js';
@@ -205,7 +206,7 @@ function drawGame() {
   // people
   const status = s => s.left ? t('gone') : !s.on ? t('away') : '';
   const plate = (s, i) => { const p = seatPos(i, g.n, r.you), turn = g.phase === 'play' && g.turn === i;
-    return `<div class="pl ${p || 'self'} ${turn ? 'turn' : ''} ${status(s) ? 'off' : ''} ${g.teams ? 'tm' + i % 2 : ''}" data-seat="${i}"><button class="bare" ${s.uid && s.uid !== G.me.uid ? `data-act="player" data-v="${s.uid}"` : 'tabindex="-1"'}>${face(s, 'g', `${turn && r.deadline ? `<svg class="ring" viewBox="0 0 100 100" data-dead="${r.deadline}"><circle cx="50" cy="50" r="47" pathLength="100"/></svg>` : ''}${s.mic ? `<span class="mk">${ic('mic')}</span>` : ''}`)}</button><b class="pn">${nameOf(i)}</b><span class="pt">${num(g.scores[sideOf(g, i)])}</span>${status(s) ? `<small>${status(s)}</small>` : i === r.you ? '' : `<span class="cnt">${back}<b>${num(g.counts[i])}</b></span>`}<span class="bub"></span></div>`; };
+    return `<div class="pl ${p || 'self'} ${turn ? 'turn' : ''} ${status(s) ? 'off' : ''} ${g.teams ? 'tm' + i % 2 : ''}" data-seat="${i}"><button class="bare" ${s.uid !== G.me.uid ? `data-act="seat" data-v="${i}"` : 'tabindex="-1"'}>${face(s, 'g', `${turn && r.deadline ? `<svg class="ring" viewBox="0 0 100 100" data-dead="${r.deadline}"><circle cx="50" cy="50" r="47" pathLength="100"/></svg>` : ''}${s.mic ? `<span class="mk">${ic('mic')}</span>` : ''}`)}</button><b class="pn">${nameOf(i)}</b><span class="pt">${num(g.scores[sideOf(g, i)])}</span>${status(s) ? `<small>${status(s)}</small>` : i === r.you ? '' : `<span class="cnt">${back}<b>${num(g.counts[i])}</b></span>`}<span class="bub"></span></div>`; };
   const order = g.n === 2 ? [1] : g.n === 3 ? [2, 1] : [3, 2, 1]; // left to right on the table
   $('#others').innerHTML = order.map(k => { const i = (r.you + k) % g.n; return plate(r.seats[i], i); }).join('');
   $('#me').innerHTML = plate(r.seats[r.you], r.you);
@@ -336,6 +337,8 @@ const A = {
   inviteList() { modal(`${shut()}<h2>${t('invite')}</h2><ul class="list" id="inv"><li class="empty">${t('loading')}</li></ul>`); loadFriends(); },
   async invite(d, el) { if (await go('invite', { uid: d.v })) { el.disabled = true; toast(t('invited')); } },
   async copyId(d) { try { await navigator.clipboard.writeText(d.v); toast(t('copied')); } catch { toast(d.v); } },
+  seat(d) { const s = G.room?.seats[d.v]; if (!s) return; modal(`${shut()}${face(s, 'l')}<h2>${t('throwAt', esc(s.name))}</h2><div class="things">${THINGS.map(k => `<button data-act="throwIt" data-k="${k}" data-v="${d.v}"><span>${LOOK[k]}</span>${t(k)}</button>`).join('')}</div>${s.uid ? btn('player', ic('people') + t('seeProfile'), 'plain', `data-v="${s.uid}"`) : ''}`); G.modal = 'seat'; },
+  throwIt(d) { closeModal(); go('throw', { to: +d.v, what: d.k }); },
   leave() { const g = G.room?.g; if (g && g.phase !== 'over' && G.room.state === 'play') modal(`<h2>${t('leaveGame')}</h2><p>${G.room.pot ? t('leaveStake', num(G.room.stake)) : t('leaveAsk')}</p><div class="duo">${btn('leaveNow', t('leaveGame'), 'red')}${btn('closeModal', t('cancel'), 'green')}</div>`); else A.leaveNow(); },
   leaveNow() { closeModal(); go('leave'); }, async again() { const r = G.room; if (!r?.match) return go('again'); const { cap, stake } = r; closeModal(); if (await go('leave')) go('search', { cap, stake }); },
   stake: d => go('stake', { stake: +d.v }), agree: () => go('agree'), next: () => go('next'),
@@ -441,7 +444,8 @@ listen({
   chat({ line }) { if (!G.room) return; if (!G.room.chat.some(c => c.id === line.id)) G.room.chat.push(line); if (G.muted.has(line.uid)) return; const s = G.room.seats.find(x => x?.uid === line.uid); if (s && G.room.g) bubble(s, line.text.slice(0, 60)); if (line.uid !== G.me.uid) S.sfx('notify', 1.3); if (G.modal === 'chat') drawLines(); else if (line.uid !== G.me.uid) { G.unread++; if ($('.lobby')) render(); else chatBadge(); } },
   notes(m) { G.notes = m.notes; if (m.fresh) { S.sfx('notify'); toast(`${m.fresh.from.name} — ${m.fresh.k === 'invite' ? t('invites', num(m.fresh.code)) : t('wants')}`); } if (G.modal === 'bell') A.bell(); if (!G.room && G.screen === 'menu') render(); const n = $('#notes'); if (n) n.innerHTML = notesHtml(); },
   friends(m) { if (m.accepted) { toast(t('accepted', m.accepted)); S.sfx('notify'); } if ($('#fl') || $('#inv')) loadFriends(); },
-  me(m) { G.me = m.me; }, sig: V.signal, vox: V.vox, kicked() { toast(t('kicked'), true); },
+  me(m) { G.me = m.me; }, sig: V.signal, vox: V.vox,
+  throw({ from, to, what }) { const at = i => $(`.pl[data-seat="${i}"] .face`), a = at(from), b = at(to); if (!a || !b || G.muted.has(G.room?.seats[from]?.uid)) return; S.sfx('place', 1.6); fly(what, a, b, () => S.sfx(['rose', 'kiss', 'tea', 'clap'].includes(what) ? 'notify' : 'place', ['rose', 'kiss', 'tea', 'clap'].includes(what) ? 1.2 : .55)); }, kicked() { toast(t('kicked'), true); },
   signedout() { V.leave(); G.me = G.room = null; G.auth = 'signin'; closeModal(); render(); },
 });
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); G.install = e; });

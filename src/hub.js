@@ -6,6 +6,7 @@ import { DurableObject } from 'cloudflare:workers';
 import * as E from './engine.js';
 import { chooseMove } from './bot.js';
 import { START_COINS, TABLES, REWARD, GIFT, GIFT_EVERY, STAKES } from '../public/js/prices.js';
+import { THINGS } from '../public/js/throw.js';
 import { mailOn, gmailKey, sendCode } from './mail.js';
 import { token, sha, hashPassword, same, cleanName, nameKey, digits } from './auth.js';
 
@@ -652,6 +653,12 @@ const ACTIONS = {
     if (!text) throw 'bad';
     if (this.limited('chat' + uid, 8, 8000)) throw 'slow';
     this.say(r, { id: token(5), uid, name: this.user(uid).name, text, ts: Date.now() });
+  },
+  throw(uid, m) { // for fun: an egg, a rose... at another seat
+    const r = this.room(uid), to = int(m.to, 0, 3, -1), from = r.seats.findIndex(s => s?.uid === uid);
+    if (r.state !== 'play' || !THINGS.includes(m.what) || !r.seats[to] || to === from) throw 'bad';
+    if (this.limited('throw' + uid, 6, 12000)) throw 'slow';
+    for (const s of r.seats) if (s?.uid && !s.left) this.send(s.uid, { t: 'throw', from, to, what: m.what });
   },
   // voice goes straight between the phones; the server only introduces them
   voice(uid, m) { const r = this.room(uid); this.mic(uid, !!m.on); this.show(r); },
