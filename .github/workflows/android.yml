@@ -4,7 +4,7 @@ on:
     paths: ['android/**', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -16,3 +16,9 @@ jobs:
         working-directory: android
       - uses: actions/upload-artifact@v4
         with: { name: kurdish-domino-apk, path: android/app/build/outputs/apk/debug/app-debug.apk }
+      - name: Put the app where phones can download it
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk kurdish-domino.apk
+          gh release view app >/dev/null 2>&1 || gh release create app --target "$GITHUB_SHA" --title "Kurdish Domino for Android" --notes "Download kurdish-domino.apk on an Android phone and open it."
+          gh release upload app kurdish-domino.apk --clobber
