@@ -7,6 +7,7 @@ import * as E from './engine.js';
 import { chooseMove } from './bot.js';
 import { START_COINS, TABLES, REWARD, GIFT, GIFT_EVERY, STAKES } from '../public/js/prices.js';
 import { THINGS } from '../public/js/throw.js';
+import { PHRASES } from '../public/js/phrases.js';
 import { mailOn, gmailKey, sendCode } from './mail.js';
 import { token, sha, hashPassword, same, cleanName, nameKey, digits } from './auth.js';
 
@@ -45,6 +46,7 @@ export class Hub extends DurableObject {
     for (const c of ['pid INTEGER', 'mail TEXT']) try { this.sql.exec('ALTER TABLE users ADD COLUMN ' + c); } catch {}
     this.sql.exec(`CREATE UNIQUE INDEX IF NOT EXISTS u_pid ON users(pid); CREATE UNIQUE INDEX IF NOT EXISTS u_mail ON users(mail);
       CREATE TABLE IF NOT EXISTS codes(mail TEXT PRIMARY KEY, hash TEXT, exp INTEGER, tries INTEGER);
+      CREATE TABLE IF NOT EXISTS voices(id TEXT PRIMARY KEY, data TEXT, v INTEGER);
       CREATE TABLE IF NOT EXISTS done(what TEXT PRIMARY KEY);`);
     for (const { id } of this.all('SELECT id FROM users WHERE pid IS NULL')) this.number(id);
     if (!this.one("SELECT 1 x FROM done WHERE what='bonus1500'")) ctx.storage.transactionSync(() => { this.sql.exec('UPDATE users SET coins=coins+1500'); this.sql.exec("INSERT INTO done VALUES('bonus1500')"); }); // a present to everyone who was here by then, once
@@ -87,6 +89,7 @@ export class Hub extends DurableObject {
     return ++e.n > max;
   }
   pub(u) { return { uid: u.id, name: u.name, avatar: JSON.parse(u.avatar), pv: u.photov }; }
+  voices() { return Object.fromEntries(this.all('SELECT id, v FROM voices').map(x => [x.id, x.v])); }
   number(id) { let n; do n = 1000000 + E.secureRandom(9000000); while (this.one('SELECT 1 x FROM users WHERE pid=?', n)); this.sql.exec('UPDATE users SET pid=? WHERE id=?', n, id); }
   user(uid) { return this.one('SELECT * FROM users WHERE id=?', uid); }
 
@@ -97,6 +100,7 @@ export class Hub extends DurableObject {
     try {
       if (p === '/ws') return await this.openSocket(req);
       if (p.startsWith('/api/photo/') && req.method === 'GET') return this.photo(p.slice(11));
+      if (p.startsWith('/api/voice/') && req.method === 'GET') { const x = this.one('SELECT data FROM voices WHERE id=?', p.slice(11)); return new Response(x?.data || '', { status: x ? 200 : 404, headers: { 'content-type': 'text/plain', 'cache-control': x ? 'public, max-age=31536000, immutable' : 'no-store', 'x-content-type-options': 'nosniff' } }); }
       if (p === '/api/me' && req.method === 'GET') {
         const u = await this.session(req);
         return Response.json({ ...(u && this.me(u)), google: this.google(), mail: mailOn(this.env) }, { headers: { 'cache-control': 'no-store' } });
@@ -272,7 +276,7 @@ export class Hub extends DurableObject {
     this.sql.exec('UPDATE users SET seen=? WHERE id=?', Date.now(), u.id);
     const gift = Date.now() >= Math.max(u.gift, u.created) + GIFT_EVERY ? GIFT : 0;
     if (gift) this.sql.exec('UPDATE users SET coins=coins+?, gift=? WHERE id=?', gift, Date.now(), u.id);
-    server.send(JSON.stringify({ t: 'hello', gift, me: this.me(gift ? this.user(u.id) : u), now: Date.now(), notes: this.notes(u.id) }));
+    server.send(JSON.stringify({ t: 'hello', gift, voices: this.voices(), me: this.me(gift ? this.user(u.id) : u), now: Date.now(), notes: this.notes(u.id) }));
     const r = this.rooms.get(this.at.get(u.id));
     if (r) {
       const s = r.seats.find(x => x?.uid === u.id);
@@ -653,6 +657,18 @@ const ACTIONS = {
     if (!text) throw 'bad';
     if (this.limited('chat' + uid, 8, 8000)) throw 'slow';
     this.say(r, { id: token(5), uid, name: this.user(uid).name, text, ts: Date.now() });
+  },
+  phrase(uid, m) { // one of the ready-made sayings, heard by the whole table
+    const r = this.room(uid), from = r.seats.findIndex(s => s?.uid === uid);
+    if (r.state !== 'play' || !PHRASES.includes(m.what)) throw 'bad';
+    if (this.limited('phrase' + uid, 5, 10000)) throw 'slow';
+    for (const s of r.seats) if (s?.uid && !s.left) this.send(s.uid, { t: 'phrase', from, what: m.what });
+  },
+  record(uid, m) { // the owner's own voice for a saying; without sound it is removed
+    if (!this.user(uid).admin || !PHRASES.includes(m.what)) throw 'bad';
+    if (!m.d) this.sql.exec('DELETE FROM voices WHERE id=?', m.what);
+    else { if (typeof m.d !== 'string' || m.d.length > 48000 || !/^[A-Za-z0-9+/=]+$/.test(m.d)) throw 'bad'; this.sql.exec('INSERT OR REPLACE INTO voices VALUES(?,?,?)', m.what, m.d, Date.now()); }
+    const voices = this.voices(); for (const id of this.conns.keys()) this.send(id, { t: 'voices', voices });
   },
   throw(uid, m) { // for fun: an egg, a rose... at another seat
     const r = this.room(uid), to = int(m.to, 0, 3, -1), from = r.seats.findIndex(s => s?.uid === uid);

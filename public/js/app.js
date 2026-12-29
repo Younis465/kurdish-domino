@@ -2,6 +2,7 @@ import { t, num, setLang, getLang, LANGS, LANG_NAMES, errText, date } from './i1
 import { avatar, teahouse, tile, back, weave, RUGS, CLOTH, SKIN, HAIR } from './art.js';
 import { TABLES, REWARD, GIFT, STAKES } from './prices.js';
 import { api, ask, connect, disconnect, listen } from './net.js';
+import { PHRASES } from './phrases.js';
 import { fly, THINGS, LOOK } from './throw.js';
 import * as S from './sound.js';
 import * as V from './voice.js';
@@ -118,6 +119,9 @@ const SCREENS = {
       return `<button class="${r.id === 'ala' ? 'royal' : ''} ${cost && !own ? 'sale' : ''}" data-act="${cost && !own ? 'shop' : 'rug'}" data-v="${r.id}" aria-pressed="${use === r.id}" ${locked ? 'disabled' : ''}>${r.id === 'ala' ? `<em>${ic('crown')}${t('special')}</em>` : ''}<canvas data-rug="${r.id}"></canvas><span>${t(r.id)}</span>${tag}</button>`; };
     return page(t('tables'), `<div class="purse still">${coin}<b>${num(G.me.coins)}</b><span>${t('myCoins')}</span></div><div class="panel"><div class="rugs">${[...RUGS.filter(r => TABLES[r.id]).reverse(), ...RUGS.filter(r => !TABLES[r.id])].map(card).join('')}</div></div><p class="note">${t('earn', num(REWARD.win), num(REWARD.lose), num(REWARD.botWin), num(REWARD.botLose))}</p><p class="note">${t('giftNext', num(GIFT), date(G.me.giftAt))}</p>`);
   },
+  voices() {
+    return page(t('voices'), `<p class="note">${t('voicesNote')}</p><ul class="list">${PHRASES.map(p => `<li class="row ${G.recording === p ? 'rec-on' : ''}"><span class="grow"><b>${t('p_' + p)}</b>${S.hasVoice(p) ? `<small>${t('saved')}</small>` : ''}</span><button class="round" data-act="recordIt" data-v="${p}" aria-label="${t('record')}">${ic('mic')}</button><button class="round" data-act="hearIt" data-v="${p}" aria-label="${t('listen')}">${ic('music')}</button>${S.hasVoice(p) ? `<button class="round x" data-act="eraseIt" data-v="${p}" aria-label="${t('remove')}">${ic('x')}</button>` : ''}</li>`).join('')}</ul>`);
+  },
   settings() {
     const s = S.snd, w = G.me.wins, vol = (k, v) => `<input type="range" min="0" max="1" step="0.05" value="${v}" data-range="${k}" aria-label="${t('volume')}">`;
     return page(t('settings'), `<div class="panel">${field(t('lang'), chips('lang', LANGS.map(([k], i) => [k, LANG_NAMES[getLang()][i]]), getLang(), 'lang'))}
@@ -125,7 +129,7 @@ const SCREENS = {
       ${field(t('track'), chips('track', [['yt', t(S.snd.yt ? 'tr_yt' : 'tr_zak')], ['own', t('tr_own')], ['game', t('tr_game')]], s.track, 'track') + '<input type="file" id="song" accept="audio/*" class="hide">', s.track === 'yt' ? t('ytNote') : '')}
       ${field(t('sounds'), chips('sfx', [[true, t('on')], [false, t('off')]], s.sfx, 'snd') + vol('svol', s.svol))}
       ${field(t('rug'), btn('open', `${coin} ${t('tables')}`, 'gold big', 'data-v="tables"'))}</div>
-      <div class="duo">${IN_APP || matchMedia('(display-mode: standalone)').matches ? '' : btn('install', t('install'), 'blue')}${G.me.admin ? btn('open', t('admin'), 'blue', 'data-v="admin"') : ''}${btn('signout', t('signout'), 'red')}</div>`);
+      <div class="duo">${IN_APP || matchMedia('(display-mode: standalone)').matches ? '' : btn('install', t('install'), 'blue')}${G.me.admin ? btn('open', t('voices'), 'green', 'data-v="voices"') + btn('open', t('admin'), 'blue', 'data-v="admin"') : ''}${btn('signout', t('signout'), 'red')}</div>`);
   },
   admin() {
     ask('reports').then(r => { const el = $('#rl'); if (!el || !r.ok) return;
@@ -183,13 +187,14 @@ function gameShell() {
   return `<main class="game" data-n="${G.room.g.n}"><div class="wall">${teahouse(false)}</div>
     <header class="gbar"><button class="round" data-act="leave" aria-label="${t('leaveGame')}">${ic('door', 'flip')}</button><button class="round" data-act="musicBox" aria-label="${t('music')}">${ic('music')}</button><div id="score"></div><button class="round" data-act="voice" id="vb" aria-label="${t('mic')}"></button><button class="round" data-act="chat" id="cb" aria-label="${t('chat')}">${ic('chat')}</button></header>
     <div class="table"><div id="others"></div><div class="wood"><canvas id="rug"></canvas><div id="chain" dir="ltr"></div><div id="pile"></div></div></div>
-    <section class="mine"><div id="me"></div><div class="tray"><div id="say"></div><div id="hand" dir="ltr"></div></div></section></main>`;
+    <section class="mine"><div id="me"></div><div class="tray"><button class="round" id="ph" data-act="sayings" aria-label="${t('sayings')}">🗣️</button><div id="say"></div><div id="hand" dir="ltr"></div></div></section></main>`;
 }
 const seatPos = (i, n, you) => { const k = (i - you + n) % n; return n === 2 ? 'top' : n === 3 ? ['', 'right', 'left'][k] : ['', 'right', 'top', 'left'][k]; };
 const sideOf = (g, p) => g.teams ? p % 2 : p;
 const nameOf = i => { const s = G.room.seats[i]; return s.uid === G.me.uid ? t('you') : esc(s.name); };
 const sideName = (g, s) => g.teams ? t('and', nameOf(s), nameOf(s + 2)) : nameOf(s);
 
+function speak(i, what, cls) { const s = G.room?.seats[i]; if (!s || G.muted.has(s.uid)) return; bubble(s, t('p_' + what), cls); S.say(what, PHRASES.indexOf(what)); }
 function drawGame() {
   const r = G.room, g = r.g;
   if (!$('.game') || $('.game').dataset.n != g.n) { app.innerHTML = gameShell(); G.half = null; G.seq = -1; G.sel = null; $('#chain').innerHTML = ''; paintRug(); }
@@ -198,14 +203,14 @@ function drawGame() {
     G.sel = null;
     if (!first) {
       if (ev.k === 'play') { S.sfx('place'); if (ev.pts) bubble(r.seats[ev.p], '+' + num(ev.pts), 'pts'); if (navigator.vibrate && r.you !== ev.p) navigator.vibrate(12); }
-      if (ev.k === 'draw') S.sfx('place', 1.5); if (ev.k === 'deal') S.sfx('shuffle'); if (ev.k === 'pass') bubble(r.seats[ev.p], t('passed'), 'pass');
+      if (ev.k === 'draw') { S.sfx('place', 1.5); if (G.drew !== ev.p) speak(ev.p, 'nime'); } if (ev.k === 'deal') S.sfx('shuffle'); if (ev.k === 'pass') speak(ev.p, 'pas', 'pass'); G.drew = ev.k === 'draw' ? ev.p : null;
       if (g.phase === 'play' && g.turn === r.you && ev.p !== r.you) setTimeout(() => S.sfx('turn'), 250);
     }
     if (g.chain.length < 1) { $('#chain').innerHTML = ''; G.half = null; }
   }
   // people
   const status = s => s.left ? t('gone') : !s.on ? t('away') : '';
-  const plate = (s, i) => { const p = seatPos(i, g.n, r.you), turn = g.phase === 'play' && g.turn === i;
+  const plate = (s, i) => { const p = i === r.you ? '' : seatPos(i, g.n, r.you), turn = g.phase === 'play' && g.turn === i;
     return `<div class="pl ${p || 'self'} ${turn ? 'turn' : ''} ${status(s) ? 'off' : ''} ${g.teams ? 'tm' + i % 2 : ''}" data-seat="${i}"><button class="bare" ${s.uid !== G.me.uid ? `data-act="seat" data-v="${i}"` : 'tabindex="-1"'}>${face(s, 'g', `${turn && r.deadline ? `<svg class="ring" viewBox="0 0 100 100" data-dead="${r.deadline}"><circle cx="50" cy="50" r="47" pathLength="100"/></svg>` : ''}${s.mic ? `<span class="mk">${ic('mic')}</span>` : ''}`)}</button><b class="pn">${nameOf(i)}</b><span class="pt">${num(g.scores[sideOf(g, i)])}</span>${status(s) ? `<small>${status(s)}</small>` : i === r.you ? '' : `<span class="cnt">${back}<b>${num(g.counts[i])}</b></span>`}<span class="bub"></span></div>`; };
   const order = g.n === 2 ? [1] : g.n === 3 ? [2, 1] : [3, 2, 1]; // left to right on the table
   $('#others').innerHTML = order.map(k => { const i = (r.you + k) % g.n; return plate(r.seats[i], i); }).join('');
@@ -319,7 +324,7 @@ const val = v => v === 'true' ? true : v === 'false' ? false : /^\d+$/.test(v) ?
 async function enter(c) { if (G.room) { if (G.room.code === c) return softClose(); } const r = await go('join', { code: c }); if (r) softClose(); return r; }
 function softClose() { if (G.modal !== 'rec') closeModal(); } // the recovery code stays until the player has saved it
 const A = {
-  home() { G.screen = G.screen === 'edit' ? 'profile' : G.screen === 'admin' ? 'settings' : 'menu'; render(); }, open: d => open(d.v), closeModal,
+  home() { G.screen = G.screen === 'edit' ? 'profile' : ['admin', 'voices'].includes(G.screen) ? 'settings' : 'menu'; render(); }, open: d => open(d.v), closeModal,
   otherMail() { G.sentTo = null; render(); keepAuth(true); }, authTab(d) { keepAuth(); G.auth = d.v; render(); }, pick(d) { G.eName = $('#e-name')?.value ?? G.eName; keepAuth(); G.draft.k = d.v; render(); keepAuth(true); }, look(d) { G.eName = $('#e-name')?.value ?? G.eName; keepAuth(); G.draft[d.k] = d.k === 'g' ? d.v : +d.v; render(); keepAuth(true); },
   lang(d) { keepAuth(); setLang(d.v); mem.set('lang', d.v); render(); },
   opt(d) { const v = val(d.v); if (G.room) return go('opts', { opts: { [d.k]: v } }); G.opts[d.k] = v; mem.set('opts', G.opts); render(); },
@@ -338,6 +343,15 @@ const A = {
   async invite(d, el) { if (await go('invite', { uid: d.v })) { el.disabled = true; toast(t('invited')); } },
   async copyId(d) { try { await navigator.clipboard.writeText(d.v); toast(t('copied')); } catch { toast(d.v); } },
   seat(d) { const s = G.room?.seats[d.v]; if (!s) return; modal(`${shut()}${face(s, 'l')}<h2>${t('throwAt', esc(s.name))}</h2><div class="things">${THINGS.map(k => `<button data-act="throwIt" data-k="${k}" data-v="${d.v}"><span>${LOOK[k]}</span>${t(k)}</button>`).join('')}</div>${s.uid ? btn('player', ic('people') + t('seeProfile'), 'plain', `data-v="${s.uid}"`) : ''}`); G.modal = 'seat'; },
+  sayings() { modal(`${shut()}<h2>${t('sayings')}</h2><div class="sayings">${PHRASES.map(p => `<button data-act="sayIt" data-v="${p}">${t('p_' + p)}</button>`).join('')}</div>`); G.modal = 'sayings'; },
+  sayIt(d) { closeModal(); go('phrase', { what: d.v }); },
+  hearIt: d => S.say(d.v, PHRASES.indexOf(d.v)), async eraseIt(d) { if (await go('record', { what: d.v })) render(); },
+  async recordIt(d) {
+    if (G.recording) return A.recordEnd();
+    try { await S.startRecording(); } catch { return toast(t('voiceNo'), true); }
+    G.recording = d.v; render(); clearTimeout(G.recTimer); G.recTimer = setTimeout(A.recordEnd, 4000);
+  },
+  async recordEnd() { clearTimeout(G.recTimer); const what = G.recording; if (!what) return; G.recording = null; const sound = await S.stopRecording(); render(); if (!sound) return toast(t('tooQuiet'), true); if (await go('record', { what, d: sound })) { toast(t('saved')); setTimeout(() => A.hearIt({ v: what }), 250); } },
   throwIt(d) { closeModal(); go('throw', { to: +d.v, what: d.k }); },
   leave() { const g = G.room?.g; if (g && g.phase !== 'over' && G.room.state === 'play') modal(`<h2>${t('leaveGame')}</h2><p>${G.room.pot ? t('leaveStake', num(G.room.stake)) : t('leaveAsk')}</p><div class="duo">${btn('leaveNow', t('leaveGame'), 'red')}${btn('closeModal', t('cancel'), 'green')}</div>`); else A.leaveNow(); },
   leaveNow() { closeModal(); go('leave'); }, async again() { const r = G.room; if (!r?.match) return go('again'); const { cap, stake } = r; closeModal(); if (await go('leave')) go('search', { cap, stake }); },
@@ -433,7 +447,7 @@ document.addEventListener('submit', async e => {
 V.setMute(id => G.muted.has(id));
 listen({
   state(ok) { const n = $('#net'); if (ok) { if (!n.hidden) toast(t('backOn')); n.hidden = true; } else { n.hidden = false; n.textContent = t('lost_'); } },
-  hello(m) { G.me = m.me; G.notes = m.notes; G.skew = m.now - Date.now(); if (G.wantRoom) { const c = G.wantRoom; G.wantRoom = null; history.replaceState({}, '', '/'); setTimeout(() => enter(c), 50); } if (!G.room && !['edit', 'join', 'friends'].includes(G.screen)) render(); if (V.inVoice()) ask('voice', { on: true });
+  hello(m) { S.setVoices(m.voices); G.me = m.me; G.notes = m.notes; G.skew = m.now - Date.now(); if (G.wantRoom) { const c = G.wantRoom; G.wantRoom = null; history.replaceState({}, '', '/'); setTimeout(() => enter(c), 50); } if (!G.room && !['edit', 'join', 'friends'].includes(G.screen)) render(); if (V.inVoice()) ask('voice', { on: true });
     if (m.gift) { S.sfx('win'); if (G.room || layer.innerHTML) toast(`${t('giftT')}: ${t('gotCoins', num(m.gift))}`); else { modal(`<h2>${t('giftT')}</h2><p class="won">${coin}${t('gotCoins', num(m.gift))}</p><p>${t('giftText', num(m.gift))}</p>${btn('closeModal', t('giftOk'), 'gold big')}`); G.modal = 'gift'; } } },
   room({ room }) {
     const was = G.room; G.room = room;
@@ -445,6 +459,7 @@ listen({
   notes(m) { G.notes = m.notes; if (m.fresh) { S.sfx('notify'); toast(`${m.fresh.from.name} — ${m.fresh.k === 'invite' ? t('invites', num(m.fresh.code)) : t('wants')}`); } if (G.modal === 'bell') A.bell(); if (!G.room && G.screen === 'menu') render(); const n = $('#notes'); if (n) n.innerHTML = notesHtml(); },
   friends(m) { if (m.accepted) { toast(t('accepted', m.accepted)); S.sfx('notify'); } if ($('#fl') || $('#inv')) loadFriends(); },
   me(m) { G.me = m.me; }, sig: V.signal, vox: V.vox,
+  phrase({ from, what }) { speak(from, what); }, voices(m) { S.setVoices(m.voices); if (G.screen === 'voices' && !G.recording) render(); },
   throw({ from, to, what }) { const at = i => $(`.pl[data-seat="${i}"] .face`), a = at(from), b = at(to); if (!a || !b || G.muted.has(G.room?.seats[from]?.uid)) return; S.sfx('place', 1.6); fly(what, a, b, () => S.sfx(['rose', 'kiss', 'tea', 'clap'].includes(what) ? 'notify' : 'place', ['rose', 'kiss', 'tea', 'clap'].includes(what) ? 1.2 : .55)); }, kicked() { toast(t('kicked'), true); },
   signedout() { V.leave(); G.me = G.room = null; G.auth = 'signin'; closeModal(); render(); },
 });

@@ -234,6 +234,8 @@ try {
     await b.do('leave'); await c.do('leave'); await b.do('search', { cap: 2, stake: 100 }); await until(() => a.room.g && b.room.g, 'staked game', 8000);
     assert.equal(a.room.pot, 200); assert.deepEqual((await all()).slice(0, 2), [was[0] - 100, was[1] - 100]);
     await a.do('throw', { to: b.room.you, what: 'egg' }); await until(() => b.raw.some(x => x.includes('"t":"throw"')), 'egg'); await a.no('throw', { to: a.room.you, what: 'egg' }, 'bad'); await a.no('throw', { to: b.room.you, what: 'brick' }, 'bad'); await c.no('throw', { to: 0, what: 'egg' }, 'noroom');
+    await a.do('phrase', { what: 'nime' }); await until(() => b.raw.some(x => x.includes('"t":"phrase"') && x.includes('nime')), 'saying'); await a.no('phrase', { what: 'x' }, 'bad');
+    await b.no('record', { what: 'nime', d: 'AAAA' }, 'bad'); await a.do('record', { what: 'nime', d: 'AAAA' }); assert.equal(await (await fetch(BASE + '/api/voice/nime')).text(), 'AAAA'); await a.do('record', { what: 'nime' }); // only the owner of the site records
     await b.do('leave'); await until(() => a.room.g.phase === 'over', 'won by staying'); assert.equal(a.room.pay, 100); assert.equal(a.room.g.result.kind, 'left'); assert.deepEqual((await all()).slice(0, 2), [was[0] + 100, was[1] - 100]); await a.no('again', {}, 'owner'); await a.do('leave');
     ok('coins game: only the same amount is matched, both pay in, and whoever stays takes it all');
     was = await all(); await Promise.all([a, b, c, e].map(p => p.do('search', { cap: 4, stake: 50 }))); await until(() => [a, b, c, e].every(p => p.room?.g), 'four for coins', 8000);

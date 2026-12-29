@@ -117,3 +117,8 @@ span.won{display:inline-flex}.won.lost{background:#f3c9c4;color:#8c1218}#score e
 /* throwing things */
 .things{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.things button{display:grid;justify-items:center;gap:2px;padding:9px 2px 7px;border-radius:16px;background:#f0e2c2;font-weight:700;font-size:13.500px;line-height:1.4}.things button:active{transform:scale(.93)}.things span{font-size:34px;line-height:1.25}
 .fly{position:fixed;inset:0;z-index:25;pointer-events:none;overflow:hidden;direction:ltr}.fly>span{position:absolute;left:0;top:0;font-size:40px;line-height:1}.fly .bit{font-size:24px}.mark{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;line-height:1}.mark svg{width:100%;height:100%;filter:drop-shadow(0 3px 3px #0007)}
+/* sayings */
+.sayings{display:grid;grid-template-columns:1fr 1fr;gap:8px}.sayings button{min-height:50px;padding:4px 8px;border-radius:16px;background:#f0e2c2;font-weight:800;line-height:1.4}.sayings button:active{transform:scale(.95)}
+.mine{position:relative}#ph{position:absolute;left:10px;top:0;z-index:4;font-size:22px;width:44px;height:44px}#say{padding-left:50px}.rec-on{box-shadow:0 0 0 4px #e2203b}.rec-on [data-act=recordIt]{background:linear-gradient(#ff7a6b,#c01832);animation:pulse2 .6s infinite alternate}@keyframes pulse2{to{transform:scale(1.15)}}
+@media(min-width:900px),(max-height:520px) and (min-width:560px){#ph{top:auto;bottom:14px}#say{padding-left:0}#hand{padding-left:60px}}@media(min-width:1200px){#ph{left:20px;bottom:24px;width:54px;height:54px;font-size:27px}}
+#ph{background:linear-gradient(#ffe88f,#ffab1f);box-shadow:inset 0 0 0 2px #fff7,0 3px 0 #b45a07,0 6px 10px #0005}
