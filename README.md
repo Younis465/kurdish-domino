@@ -1,0 +1,56 @@
+# دۆمینۆی کوردی · Kurdish Domino
+
+A real online domino game in Kurdish Sorani. 2–4 players, private rooms, invitations, chat, voice, friends, rankings.
+
+## Put it online
+
+**From GitHub (works from a phone).** In the Cloudflare dashboard open *Workers & Pages -> Create -> Import a repository*,
+choose this repository and press **Deploy**. Leave the project name as `kurdish-domino`. Cloudflare then shows your address, like
+`https://kurdish-domino.YOUR-ACCOUNT.workers.dev`. It is permanent.
+
+**From a computer** (install Node.js 22 or newer from nodejs.org first):
+
+    npm install
+    npx wrangler login
+    npm run deploy
+
+## First thing after it is online
+
+**Register your own account first.** The first account ever created is the site owner's: it alone sees
+Settings → بەڕێوەبردنی سکاڵاکان, where reported messages arrive and accounts can be blocked.
+
+## Let players sign in with Google
+
+Players can always register with a name and password. The Google button appears once you add your own Google keys (free):
+
+1. At console.cloud.google.com create a project, then set up the Google sign-in (OAuth) screen: choose *External*, and publish it.
+2. Create an *OAuth client ID* of type *Web application*. As the authorised redirect address enter your game's address followed by `/api/google/done`,
+   for example `https://kurdish-domino.YOUR-ACCOUNT.workers.dev/api/google/done`.
+3. In Cloudflare open the game's *Settings -> Variables and Secrets* and add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, both as type *Secret*.
+
+## Update it
+
+Change the files, then either commit to GitHub (Cloudflare republishes by itself) or run `npm run deploy`.
+Accounts, scores and matches in progress are kept. Never delete the `migrations` lines in `wrangler.jsonc`, or rename the `Hub` class: the database hangs on them.
+
+| To change | Edit |
+| --- | --- |
+| Any text, in any language | `public/js/i18n.js` |
+| Colours and layout | `public/css/app.css` |
+| Characters, carpets, tiles, tea house | `public/js/art.js` |
+| Rules and scoring | `src/engine.js` |
+| Computer opponents | `src/bot.js` |
+| Accounts, rooms, friends, rankings | `src/hub.js` |
+| Game music | replace `public/audio/music.mp3` with a file you have the rights to |
+| YouTube track | `YT` in `public/js/sound.js` |
+
+## Test it
+
+`npm test` checks the rules, the table layout, and plays complete matches between separate accounts, including a server crash mid-match.
+`npm run dev` runs it on your own computer.
+
+## How it is built
+
+`src/worker.js` serves the pages. `src/hub.js` is one Cloudflare Durable Object with a built-in SQLite database; it makes every game decision, and phones are only ever sent their own tiles. Passwords are stored as salted PBKDF2 hashes. Voice goes directly between phones (WebRTC), using public STUN servers.
+
+Fonts: Vazirmatn and Aref Ruqaa, SIL Open Font License. Music, sounds and artwork were made for this game.

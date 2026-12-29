@@ -1,0 +1,235 @@
+// Plays the real server over the network with separate accounts.
+//   npm run dev            (in one window)
+//   node test/online.test.mjs [address]
+import assert from 'node:assert/strict';
+import { WebSocket } from 'ws';
+import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const BASE = process.argv[2] || 'http://127.0.0.1:8787';
+const LOCAL = !process.argv[2];
+const tag = Math.random().toString(36).slice(2, 7);
+const STATE = mkdtempSync(join(tmpdir(), 'domino-')); // a throw-away database
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let server, count = 0;
+const ok = name => { count++; console.log('  ok', name); };
+const until = async (fn, what, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = fn(); if (v) return v; await sleep(20); } throw new Error('waited too long: ' + what); };
+
+async function boot() {
+  server = spawn('npx', ['wrangler', 'dev', '--port', '8787', '--ip', '127.0.0.1', '--log-level', 'error', '--persist-to', STATE, '--var', 'GOOGLE_CLIENT_ID:test-id', '--var', 'GOOGLE_CLIENT_SECRET:test-secret', '--var', 'GOOGLE_TOKEN_URL:http://127.0.0.1:8790/token'], { detached: true, stdio: ['ignore', 'inherit', 'inherit'] });
+  for (let i = 0; i < 80; i++) { try { await fetch(BASE + '/api/me'); return; } catch { await sleep(250); } }
+  throw new Error('server did not start');
+}
+const halt = async () => { try { process.kill(-server.pid, 'SIGKILL'); } catch {} await sleep(800); };
+const post = (path, body, headers = {}) => fetch(BASE + path, { method: 'POST', headers: { origin: BASE, ...headers }, body: JSON.stringify(body) });
+
+class Player {
+  constructor(name) { this.name = name + tag; this.room = null; this.notes = []; this.chat = []; this.raw = []; this.waiting = new Map(); this.id = 0; }
+  async register() {
+    const r = await post('/api/register', { name: this.name, pass: 'secret-' + this.name, avatar: { k: 'adel' } });
+    const j = await r.json(); assert.ok(j.me, JSON.stringify(j));
+    this.cookie = r.headers.get('set-cookie').split(';')[0]; this.uid = j.me.uid; this.recovery = j.recovery; return this;
+  }
+  connect() {
+    return new Promise((res, rej) => {
+      const ws = this.ws = new WebSocket(BASE.replace('http', 'ws') + '/ws', { headers: { cookie: this.cookie, origin: BASE } });
+      ws.on('error', rej); ws.on('close', c => { this.closed = c; });
+      ws.on('message', d => {
+        if (String(d) === 'pong') return;
+        this.raw.push(String(d)); const m = JSON.parse(d);
+        if (m.t === 'hello') { this.me = m.me; this.notes = m.notes; res(this); }
+        if (m.t === 'room') this.room = m.room;
+        if (m.t === 'notes') this.notes = m.notes;
+        if (m.t === 'chat') this.chat.push(m.line);
+        if (m.t === 'kicked') this.wasKicked = true;
+        if (m.t === 're') { this.waiting.get(m.id)?.(m); this.waiting.delete(m.id); }
+      });
+    });
+  }
+  ask(t, o = {}) { return new Promise(r => { const id = ++this.id; this.waiting.set(id, r); this.ws.send(JSON.stringify({ t, id, ...o })); }); }
+  async do(t, o) { const r = await this.ask(t, o); assert.ok(!r.err, `${t}: ${r.err}`); return r.ok; }
+  async no(t, o, err) { const r = await this.ask(t, o); assert.equal(r.err, err, `${t} should be refused with ${err}, got ${JSON.stringify(r)}`); }
+  drop() { this.ws.terminate(); }
+}
+const people = async (...names) => Promise.all(names.map(async n => (await new Player(n).register()).connect()));
+
+// everyone plays their first legal move until the match (or `stop`) is reached; all screens must agree at every step
+async function playOut(ps, stop = () => false) {
+  let steps = 0, last = -1;
+  for (;;) {
+    const g = await until(() => { const s = ps.map(p => p.room?.g?.seq); return s.every(x => x === s[0]) && s[0] !== last && ps[0].room.g; }, 'everyone in step', 30000);
+    last = g.seq;
+    const pub = p => JSON.stringify([p.room.g.chain, p.room.g.scores, p.room.g.turn, p.room.g.counts, p.room.g.stock, p.room.g.phase]);
+    for (const p of ps) assert.equal(pub(p), pub(ps[0]), 'screens differ');
+    if (g.phase === 'play') for (const p of ps) assert.equal(p.room.g.hands, null, 'hands leaked');
+    if (stop(g)) return steps;
+    if (g.phase === 'over') return steps;
+    if (g.phase === 'roundEnd') { await Promise.all(ps.map(p => p.ask('next'))); continue; }
+    const who = ps.find(p => p.room.you === g.turn), v = who?.room.g;
+    if (v?.legal.length) await who.do('play', { tile: v.legal[0].t, side: v.legal[0].s });
+    else if (v?.canDraw) await who.do('draw');
+    steps++; // forced passes and computers move by themselves
+  }
+}
+
+if (LOCAL) await boot();
+try {
+  // ---- accounts
+  const [a, b, c, d, e] = await people('ئادێل', 'ئازنیڤ', 'سارا', 'ڕێبوار', 'هێڤی');
+  ok('five people register with Kurdish names and connect');
+  assert.equal((await (await post('/api/register', { name: a.name, pass: 'another1' })).json()).err, 'taken');
+  assert.equal((await (await post('/api/register', { name: 'x' + tag, pass: '123' })).json()).err, 'password');
+  assert.equal((await (await post('/api/login', { name: a.name, pass: 'wrong-pass' })).json()).err, 'login');
+  assert.ok((await (await post('/api/login', { name: a.name, pass: 'secret-' + a.name })).json()).me);
+  assert.equal((await post('/api/login', {}, { origin: 'https://evil.example' })).status, 403);
+  assert.equal((await (await fetch(BASE + '/api/me')).json()).uid, undefined);
+  ok('taken names, weak or wrong passwords and other websites are refused');
+  await new Promise(r => { const ws = new WebSocket(BASE.replace('http', 'ws') + '/ws', { headers: { origin: BASE } }); ws.on('close', code => { assert.equal(code, 4001); r(); }); ws.on('error', r); });
+  ok('no live connection without signing in');
+
+  if (LOCAL) { // ---- Google, with a stand-in for Google's own server
+    let claims = { iss: 'https://accounts.google.com', aud: 'test-id', sub: '12345', given_name: 'ئاراس' };
+    const fake = createServer((q, r) => r.end(JSON.stringify({ id_token: `x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.y` }))).listen(8790, '127.0.0.1');
+    const get = (p, cookie = '') => fetch(BASE + p, { redirect: 'manual', headers: { cookie } });
+    const through = async room => { const s = await get('/api/google' + (room ? '?room=' + room : '')), st = new URL(s.headers.get('location')).searchParams.get('state'); return get(`/api/google/done?code=x&state=${st}`, s.headers.get('set-cookie').split(';')[0]); };
+    const one = await through(); assert.equal(one.headers.get('location'), BASE + '/?new=1');
+    const who = async r => (await (await get('/api/me', r.headers.get('set-cookie').split(';')[0])).json());
+    const first = await who(one); assert.equal(first.name, 'ئاراس');
+    const two = await through('123456'); assert.equal(two.headers.get('location'), BASE + '/r/123456'); assert.equal((await who(two)).uid, first.uid);
+    claims = { ...claims, sub: '999' }; const other = await who(await through()); assert.notEqual(other.uid, first.uid); assert.match(other.name, /^ئاراس\d+$/);
+    assert.equal((await get('/api/google/done?code=x&state=' + '0'.repeat(32))).headers.get('location'), BASE + '/?g=any');
+    claims = { ...claims, aud: 'someone-else' }; assert.equal((await through()).headers.get('location'), BASE + '/?g=any');
+    assert.equal((await (await post('/api/login', { name: 'ئاراس', pass: '' })).json()).err, 'login');
+    fake.close(); fake.closeAllConnections(); ok('Google sign-in: new player, returning player, invitation kept, forged replies refused');
+  }
+
+  // ---- friends and invitations
+  await a.do('addfriend', { name: b.name });
+  await until(() => b.notes.some(n => n.k === 'friend'), 'friend request');
+  await a.no('addfriend', { name: b.name }, 'sent'); await a.no('addfriend', { name: 'کەس' + tag }, 'nouser');
+  await b.do('answer', { uid: a.uid, yes: true });
+  assert.equal((await a.do('friends')).list[0].status, 'on');
+  ok('friend request, notification, acceptance, online status');
+
+  // ---- private room for two
+  const { code } = await a.do('create', { cap: 2, opts: { mode: 'draw', target: 51, timer: 0 } });
+  assert.match(code, /^\d{6}$/);
+  await a.do('invite', { uid: b.uid });
+  await until(() => b.notes.some(n => n.k === 'invite' && n.code === code), 'room invitation');
+  assert.equal((await b.do('public')).some(r => r.code === code), false);
+  await b.no('join', { code: '000000' }, 'nocode');
+  const arabic = code.replace(/\d/g, x => '٠١٢٣٤٥٦٧٨٩'[x]);
+  await b.do('join', { code: arabic });
+  await until(() => a.room.seats.filter(Boolean).length === 2, 'both seated');
+  await c.no('join', { code }, 'full');
+  await b.no('start', {}, 'owner'); await b.no('opts', { opts: { target: 201 } }, 'owner'); await b.no('kick', { seat: 0 }, 'owner');
+  ok('private room: code (also in Kurdish digits), invitation, hidden from public list, owner-only controls');
+  await a.do('start'); await until(() => a.room.g && b.room.g, 'started');
+  await c.no('join', { code }, 'started');
+
+  // ---- cheating
+  const [t, o] = a.room.you === a.room.g.turn ? [a, b] : [b, a];
+  await o.no('play', { tile: o.room.g.hand[0], side: 'R' }, 'turn');
+  await t.no('play', { tile: o.room.g.hand[0], side: 'R' }, 'tile');
+  const wrong = t.room.g.hand.find(x => !t.room.g.legal.some(m => m.t === x));
+  if (wrong) await t.no('play', { tile: wrong, side: 'R' }, 'illegal');
+  await c.no('play', { tile: '66', side: 'R' }, 'noroom');
+  ok('refused: playing out of turn, playing someone else\'s tile, illegal tile, outsider');
+  await playOut([a, b], g => g.chain.length >= 3);
+  const secret = o.room.g.hand;
+  const leak = t.raw.filter(x => x.startsWith('{"t":"room"')).map(x => JSON.parse(x).room?.g).filter(g => g?.phase === 'play' && g.round === t.room.g.round)
+    .some(g => JSON.stringify(g).match(new RegExp(secret.map(s => `"${s}"`).join('|'))));
+  assert.equal(leak, false); ok('the other player\'s tiles are never sent to your phone');
+
+  // ---- disconnect and return
+  const before = { hand: b.room.g.hand, chain: a.room.g.chain, scores: a.room.g.scores };
+  b.drop(); await until(() => a.room.seats[b.room.you].on === false, 'shown as away');
+  await b.connect(); await until(() => b.room?.g, 'match restored');
+  assert.deepEqual([b.room.g.hand, b.room.g.chain, b.room.g.scores], [before.hand, before.chain, before.scores]);
+  await until(() => a.room.seats[b.room.you].on, 'shown as back'); ok('drop out and come back: same tiles, same table, same score');
+
+  if (LOCAL) { // the whole server dies in the middle of the match
+    const s = { ha: a.room.g.hand, hb: b.room.g.hand, chain: a.room.g.chain, seq: a.room.g.seq };
+    await halt(); await until(() => a.closed && b.closed, 'connections lost');
+    await boot(); await Promise.all([a, b, c, d, e].map(p => { p.room = null; return p.connect(); }));
+    await until(() => a.room?.g && b.room?.g, 'match restored after restart');
+    assert.deepEqual([a.room.g.hand, b.room.g.hand, a.room.g.chain, a.room.g.seq], [s.ha, s.hb, s.chain, s.seq]);
+    ok('server killed and restarted mid-match: both players carry on exactly where they were');
+  }
+  const steps = await playOut([a, b]);
+  assert.ok(Math.max(...a.room.g.scores) >= 51); ok(`two-player match to 51 played to the end (${a.room.g.round} rounds, ${steps} moves), both screens identical throughout`);
+  const [pa, pb] = [await a.do('profile'), await b.do('profile')];
+  assert.equal(pa.wins + pb.wins, 1); assert.equal(pa.games, 1); assert.equal((await a.do('history')).length, 1);
+  const board = await a.do('board', { span: 'week' });
+  assert.ok(board.rows.some(r => r.uid === a.uid) && board.rank); ok('statistics, history and weekly ranking saved');
+  await a.do('again'); await until(() => a.room.state === 'lobby', 'rematch room'); ok('play again keeps the same room');
+
+  // ---- chat
+  await a.do('chat', { text: 'سڵاو، یارییەکی خۆش بوو 👏' });
+  const line = await until(() => b.chat.at(-1), 'chat arrives'); assert.equal(line.text, 'سڵاو، یارییەکی خۆش بوو 👏');
+  assert.equal(c.chat.length, 0); await b.do('report', { line: line.id }); await a.no('report', { line: line.id }, 'bad');
+  ok('chat in Sorani with emoji reaches only the room; reporting works');
+  await b.do('leave'); await a.do('leave');
+
+  // ---- owner removes a player
+  const k = await a.do('create', { cap: 4 }); await c.do('join', { code: k.code });
+  await until(() => a.room.seats[1], 'seated'); await a.do('kick', { seat: 1 });
+  await until(() => c.wasKicked && !c.room, 'removed'); await c.no('join', { code: k.code }, 'kicked'); await a.do('leave');
+  ok('owner removes a player, who cannot come back in');
+
+  // ---- four players in pairs, every variation; three players
+  for (const [mode, start] of [['block', 'double'], ['draw', 'winner'], ['fives', 'random']]) {
+    const four = [a, b, c, d], r = await a.do('create', { cap: 4, opts: { mode, start, target: 51, teams: true, timer: 0 } });
+    for (const p of [b, c, d]) await p.do('join', { code: r.code });
+    await e.no('join', { code: r.code }, 'full');
+    await a.do('start'); await until(() => four.every(p => p.room?.g), 'four started');
+    assert.equal(a.room.g.scores.length, 2);
+    const n = await playOut(four); assert.equal(a.room.g.phase, 'over');
+    for (const p of four) await p.do('leave');
+    ok(`four players in pairs, "${mode}" rules: finished, ${n} moves, four identical screens`);
+  }
+  { const three = [a, b, c], r = await a.do('create', { cap: 3, opts: { target: 0, timer: 0 } });
+    await b.do('join', { code: r.code }); await c.do('join', { code: r.code }); await a.do('start');
+    await until(() => three.every(p => p.room?.g), 'three started'); await playOut(three); for (const p of three) await p.do('leave');
+    ok('three players, single round'); }
+
+  // ---- public games and computers
+  const q1 = await d.do('quick'), list = await e.do('public'); assert.ok(list.some(r => r.code === q1.code));
+  const q2 = await e.do('quick'); assert.equal(q1.code, q2.code); ok('public game: listed, and quick play seats strangers together');
+  await d.do('bot', { level: 'easy' }); await d.do('bot', { level: 'hard' });
+  await until(() => d.room.state === 'play', 'full public table starts by itself', 13000); ok('full public table starts by itself');
+  await d.do('leave'); await until(() => e.room.seats.some(s => s.left), 'leaver marked');
+  await until(() => e.room.g.phase !== 'play' || e.room.g.seq > 6 || e.room.g.turn === e.room.you, 'computer takes over', 20000);
+  await e.do('leave'); ok('when someone leaves mid-match the computer finishes for them');
+  await a.do('solo', { bots: 3, level: 'hard', opts: { target: 0, mode: 'block' } });
+  await until(() => a.room?.g, 'solo'); await playOut([a]); ok('one person against three hard computers, to the end');
+  await a.do('leave');
+
+  // ---- voice introductions
+  const vr = await a.do('create', { cap: 2 }); await b.do('join', { code: vr.code }); await a.no('sig', { to: b.uid, data: {} }, 'bad');
+  await a.do('voice', { on: true }); await b.do('voice', { on: true }); await a.do('sig', { to: b.uid, data: { hi: 1 } });
+  await until(() => b.raw.some(x => x.includes('"t":"sig"')), 'voice signal'); await c.no('sig', { to: b.uid, data: {} }, 'noroom'); await a.do('leave'); await b.do('leave');
+  ok('voice chat connects only people in the same room who switched it on');
+
+  // ---- turn clock
+  const cl = await a.do('create', { cap: 2, opts: { timer: 20, target: 0 } }); await b.do('join', { code: cl.code }); await a.do('start');
+  await until(() => a.room?.g, 'timed'); const s0 = a.room.g.seq; assert.ok(a.room.deadline - a.room.now <= 20000);
+  await until(() => a.room.g.seq > s0, 'clock plays for a sleeping player', 24000); assert.ok(a.room.g.ev.auto || a.room.g.ev.k === 'pass');
+  ok('turn clock moves for someone who does not play'); await a.do('leave'); await b.do('leave');
+
+  // ---- profile, recovery, moderation
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const me = await a.do('edit', { photo: png, avatar: { k: 'photo' } }); assert.equal(me.avatar.k, 'photo');
+  assert.equal((await fetch(`${BASE}/api/photo/${a.uid}`)).headers.get('content-type'), 'image/png');
+  await a.no('edit', { photo: 'data:image/png;base64,' + btoa('<script>alert(1)</script>') }, 'photo');
+  await a.no('edit', { name: b.name }, 'taken'); ok('profile picture upload; non-pictures refused');
+  const rs = await post('/api/reset', { name: b.name, code: b.recovery.toLowerCase(), pass: 'brand-new-1' }); assert.ok((await rs.json()).recovery);
+  assert.equal((await (await post('/api/reset', { name: b.name, code: b.recovery, pass: 'again-123' })).json()).err, 'recovery');
+  assert.ok((await (await post('/api/login', { name: b.name, pass: 'brand-new-1' })).json()).me); ok('forgotten password: recovery code works once');
+  await c.no('reports', {}, 'bad'); ok('only the site owner sees reports');
+  console.log(`${count} online checks passed`);
+} catch (err) { console.error('FAILED', err); process.exitCode = 1; }
+finally { if (LOCAL) await halt(); process.exit(); }

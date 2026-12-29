@@ -1,0 +1,15 @@
+{
+  "name": "kurdish-domino",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node test/engine.test.mjs && node test/layout.test.mjs && node test/online.test.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0",
+    "ws": "^8.23.4"
+  }
+}
