@@ -5,6 +5,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import * as E from './engine.js';
 import { chooseMove } from './bot.js';
+import { START_COINS, TABLES, REWARD } from '../public/js/prices.js';
 import { token, sha, hashPassword, same, cleanName, nameKey, digits } from './auth.js';
 
 const DAY = 864e5, MIN = 6e4;
@@ -34,6 +35,8 @@ export class Hub extends DurableObject {
       CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, data TEXT);
     `);
     try { this.sql.exec('ALTER TABLE users ADD COLUMN google TEXT'); } catch {} // already there
+    try { this.sql.exec(`ALTER TABLE users ADD COLUMN coins INTEGER NOT NULL DEFAULT ${START_COINS}`); } catch {} // players from before coins get them too
+    try { this.sql.exec("ALTER TABLE users ADD COLUMN owned TEXT NOT NULL DEFAULT ''"); } catch {}
     this.sql.exec('CREATE UNIQUE INDEX IF NOT EXISTS u_google ON users(google)');
     this.conns = new Map(); // uid -> Set of sockets
     this.rooms = new Map(); // code -> room
@@ -214,7 +217,7 @@ export class Hub extends DurableObject {
       headers: { 'content-type': type, 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" },
     });
   }
-  me(u) { return { ...this.pub(u), admin: !!u.admin, ...this.one('SELECT COALESCE(SUM(win),0) wins, COALESCE(SUM(points),0) points FROM results WHERE uid=?', u.id) }; }
+  me(u) { return { ...this.pub(u), admin: !!u.admin, coins: u.coins, owned: u.owned ? u.owned.split(',') : [], ...this.one('SELECT COALESCE(SUM(win),0) wins, COALESCE(SUM(points),0) points FROM results WHERE uid=?', u.id) }; }
 
   // ---------- live connection
   async openSocket(req) {
@@ -336,7 +339,7 @@ export class Hub extends DurableObject {
     const seats = r.seats.filter(Boolean);
     if (seats.length < 2) throw 'few';
     r.seats = seats;
-    r.state = 'play'; r.fullAt = null; r.recorded = false;
+    r.state = 'play'; r.fullAt = null; r.recorded = false; r.pay = null;
     r.ranked = seats.filter(s => s.uid).length >= 2;
     r.best = seats.map(() => 0);
     r.g = E.newMatch({ ...r.opts, n: seats.length });
@@ -359,6 +362,8 @@ export class Hub extends DurableObject {
     r.seats.forEach((s, p) => {
       if (s.uid) this.sql.exec('INSERT OR REPLACE INTO results VALUES(?,?,?,?,?,?,?,?)', id, s.uid, now, won(p) && !s.left ? 1 : 0, g.scores[E.sideOf(g, p)], r.ranked ? 1 : 0, g.n, r.best[p] || 0);
     });
+    r.pay = r.seats.map((s, p) => (!s.uid || s.left ? 0 : r.ranked ? (won(p) ? REWARD.win : REWARD.lose) : won(p) ? REWARD.botWin : REWARD.botLose));
+    r.seats.forEach((s, p) => { if (r.pay[p]) this.sql.exec('UPDATE users SET coins=coins+? WHERE id=?', r.pay[p], s.uid); });
     this.boards.clear();
     for (const s of r.seats) if (s.uid) this.send(s.uid, { t: 'me', me: this.me(this.user(s.uid)) });
   }
@@ -375,7 +380,7 @@ export class Hub extends DurableObject {
       fullAt: r.fullAt || null, deadline: this.deadline(r), now: Date.now(), next: r.next || [],
     };
     r.seats.forEach((s, p) => {
-      if (s?.uid && !s.left && this.online(s.uid)) this.send(s.uid, { t: 'room', room: { ...base, you: p, chat: r.chat, g: r.g && E.viewFor(r.g, p) } });
+      if (s?.uid && !s.left && this.online(s.uid)) this.send(s.uid, { t: 'room', room: { ...base, you: p, pay: r.pay?.[p] || 0, chat: r.chat, g: r.g && E.viewFor(r.g, p) } });
     });
   }
   say(r, line) {
@@ -612,6 +617,15 @@ const ACTIONS = {
     }
     const i = b.rows.findIndex(x => x.uid === uid);
     return { rows: b.rows.slice(0, 50), rank: i + 1 || null };
+  },
+  buy(uid, m) { // a table, paid for with coins won in the game
+    const id = String(m.table), u = this.user(uid);
+    if (!Object.hasOwn(TABLES, id)) throw 'bad';
+    const owned = u.owned ? u.owned.split(',') : [];
+    if (owned.includes(id)) throw 'owned';
+    if (u.coins < TABLES[id]) throw 'coins';
+    this.sql.exec('UPDATE users SET coins=coins-?, owned=? WHERE id=?', TABLES[id], [...owned, id].join(','), uid);
+    return this.me(this.user(uid));
   },
   edit(uid, m) {
     const u = this.user(uid);

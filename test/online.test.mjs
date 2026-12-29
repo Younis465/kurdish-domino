@@ -166,6 +166,12 @@ try {
   assert.equal(pa.wins + pb.wins, 1); assert.equal(pa.games, 1); assert.equal((await a.do('history')).length, 1);
   const board = await a.do('board', { span: 'week' });
   assert.ok(board.rows.some(r => r.uid === a.uid) && board.rank); ok('statistics, history and weekly ranking saved');
+  const mine = async p => (await (await fetch(BASE + '/api/me', { headers: { cookie: p.cookie } })).json());
+  assert.equal(c.me.coins, 1000); assert.deepEqual([(await mine(a)).coins, (await mine(b)).coins].sort((x, y) => x - y), [1025, 1100]); assert.equal(a.room.pay + b.room.pay, 125);
+  await c.no('buy', { table: 'toString' }, 'bad'); const got = await c.do('buy', { table: 'firuze' }); assert.deepEqual([got.coins, got.owned], [300, ['firuze']]);
+  await c.no('buy', { table: 'firuze' }, 'owned'); await c.no('buy', { table: 'ala' }, 'coins'); assert.equal((await mine(c)).coins, 300);
+  const flag = await Promise.all([d.ask('buy', { table: 'ala' }), d.ask('buy', { table: 'ala' }), d.ask('buy', { table: 'gulale' })]); assert.equal(flag.filter(x => !x.err).length, 1); assert.deepEqual([(await mine(d)).coins, (await mine(d)).owned], [0, ['ala']]);
+  ok('coins: 1,000 to start, paid after a match, tables bought once and never on credit');
   await a.do('again'); await until(() => a.room.state === 'lobby', 'rematch room'); ok('play again keeps the same room');
 
   // ---- chat

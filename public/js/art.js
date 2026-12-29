@@ -98,6 +98,8 @@ export const RUGS = [
   { id: 'erbil', need: 0, c: ['#7c1522', '#2a0a10', '#fbe7c0', '#f0b02e', '#1b5f63', '#a3212e', '#861927'] },
   // three traditional tables, free for everyone
   { id: 'jaf', need: 0, paint: kilim }, { id: 'mis', need: 0, paint: copper }, { id: 'gwez', need: 0, paint: walnut },
+  // bought with coins; the prices are in prices.js
+  { id: 'gulale', need: 0, paint: anemones }, { id: 'firuze', need: 0, paint: mosaic }, { id: 'qela', need: 0, paint: citadel }, { id: 'shew', need: 0, paint: night }, { id: 'ala', need: 0, paint: flag },
   { id: 'zagros', need: 3, c: ['#17454f', '#0b2329', '#fbe7c0', '#e7785e', '#8e1a28', '#f0b02e', '#1b4e59'] },
   { id: 'halgurd', need: 10, c: ['#28573a', '#10291a', '#fff0cf', '#f0b02e', '#a3212e', '#1b5f63', '#2d6142'] },
   { id: 'newroz', need: 25, c: ['#3b1a45', '#1c0a22', '#fde7bd', '#ff9a3c', '#0f7f8a', '#c02a3b', '#43204e'] },
@@ -167,6 +169,66 @@ function walnut(canvas, w, h, k) {
     if (!corner) { g.fillStyle = '#b3262e'; const o = b * .52, [dx, dy] = side ? [0, o] : [o, 0], q = b * .13; poly(g, [[x + dx - q, y + dy], [x + dx, y + dy - q], [x + dx + q, y + dy], [x + dx, y + dy + q]]); g.fill(); }
     g.fillStyle = '#f3e4c4'; poly(g, star(x, y, r, r * .6, 8)); g.fill(); g.fillStyle = corner ? '#c98a2b' : '#1f7f79'; poly(g, star(x, y, r * .62, r * .36, 8)); g.fill(); }
   g.lineWidth = Math.max(1, k); for (const [m, c] of [[k, '#d9a659'], [b - k * 1.2, '#d9a659'], [b + k, '#1a0a04']]) { g.strokeStyle = c; g.strokeRect(m, m, w - 2 * m, h - 2 * m); }
+}
+const frame = (g, w, h, b, fill) => { g.fillStyle = fill; g.beginPath(); g.rect(0, 0, w, h); g.rect(b, b, w - 2 * b, h - 2 * b); g.fill('evenodd'); };
+const lines = (g, w, h, k, list) => { g.lineWidth = Math.max(1, k); for (const [m, c] of list) { g.strokeStyle = c; g.strokeRect(m, m, w - 2 * m, h - 2 * m); } };
+const disc = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+// Red anemones, the flowers of Newroz, around a spring meadow
+function anemones(canvas, w, h, k) {
+  const g = surface(canvas, w, h), b = 20 * k, f = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w, h) / 2); f.addColorStop(0, '#2f7042'); f.addColorStop(1, '#17452a'); g.fillStyle = f; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < w * h / 160; i++) { const x = speck(i, 11) * w, y = speck(i, 23) * h, s = speck(i, 41); g.strokeStyle = s > .5 ? 'rgba(150,205,110,.17)' : 'rgba(5,35,15,.3)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 1, y - 4, x + (s - .5) * 9, y - 7 - s * 4); g.stroke(); }
+  const flower = (x, y, r, a = 1, turn = 0) => { g.save(); g.globalAlpha = a; g.translate(x, y); g.rotate(turn); for (let i = 0; i < 6; i++) { g.rotate(Math.PI / 3); g.fillStyle = i % 2 ? '#e02b30' : '#b9151f'; g.beginPath(); g.ellipse(0, -r * .55, r * .4, r * .52, 0, 0, 7); g.fill(); } disc(g, 0, 0, r * .33, '#fff0cf'); disc(g, 0, 0, r * .23, '#1b1020'); g.restore(); };
+  for (let i = 0; i < 14; i++) flower(b * 1.8 + speck(i, 3) * (w - b * 3.6), b * 1.8 + speck(i, 17) * (h - b * 3.6), b * .42, .34, i);
+  frame(g, w, h, b, '#0f3320');
+  for (const [x, y, corner, side] of along(w, h, b / 2, b * 1.15)) { if (!corner) for (const q of [-1, 1]) { g.fillStyle = '#4d9a4f'; g.beginPath(); g.ellipse(x + (side ? 0 : q * b * .5), y + (side ? q * b * .5 : 0), side ? b * .1 : b * .22, side ? b * .22 : b * .1, .5, 0, 7); g.fill(); } flower(x, y, b * (corner ? .52 : .4), 1, x + y); }
+  lines(g, w, h, k, [[k, '#eda52f'], [b - k, '#eda52f'], [b + k * 1.5, 'rgba(255,240,200,.35)']]);
+}
+// Turquoise tile mosaic: eight-pointed stars and crosses
+function mosaic(canvas, w, h, k) {
+  const g = surface(canvas, w, h), b = 20 * k, n = Math.max(3, Math.round((w - 2 * b) / (30 * Math.max(1.25, k)))), s = (w - 2 * b) / n;
+  g.fillStyle = '#0c5f6b'; g.fillRect(0, 0, w, h); g.save(); g.beginPath(); g.rect(b, b, w - 2 * b, h - 2 * b); g.clip();
+  for (let j = 0; b + j * s < h; j++) for (let i = 0; i <= n; i++) { const x = b + i * s, y = b + (j + .5) * s, v = speck(i + 2, j + 9);
+    poly(g, star(x + s / 2, y, s * .5, s * .375, 8)); g.fillStyle = `hsl(${186 + v * 8} 62% ${24 + v * 6}%)`; g.fill(); g.lineWidth = 1; g.strokeStyle = 'rgba(190,235,230,.28)'; g.stroke();
+    poly(g, star(x + s / 2, y, s * .2, s * .14, 8)); g.fillStyle = 'rgba(12,42,92,.75)'; g.fill(); poly(g, star(x, y + s / 2, s * .13, s * .07, 4)); g.fillStyle = 'rgba(226,170,70,.55)'; g.fill(); }
+  g.restore(); frame(g, w, h, b, '#12285e');
+  for (const [x, y, corner] of along(w, h, b / 2, b)) { const r = b * (corner ? .42 : .36); poly(g, star(x, y, r, r * .74, 8)); g.fillStyle = corner ? '#eda52f' : '#22a7a7'; g.fill(); g.lineWidth = Math.max(.8, k * .5); g.strokeStyle = '#eafaf5'; g.stroke(); poly(g, star(x, y, r * .5, r * .3, 8)); g.fillStyle = '#eafaf5'; g.fill(); }
+  lines(g, w, h, k, [[k, '#eafaf5'], [b - k, '#eda52f']]);
+}
+// Erbil Citadel: baked brick with a row of arches
+function citadel(canvas, w, h, k) {
+  const g = surface(canvas, w, h), b = 20 * k, bw = 13 * Math.max(1.2, k), bh = bw * .42; g.fillStyle = '#5b3219'; g.fillRect(0, 0, w, h);
+  for (let y = 0, j = 0; y < h; y += bh, j++) for (let x = j % 2 ? -bw / 2 : 0, i = 0; x < w; x += bw, i++) { const v = speck(i + 4, j + 3); g.fillStyle = `hsl(${22 + v * 7} ${44 + v * 8}% ${28 + v * 6}%)`; g.fillRect(x + .6, y + .6, bw - 1.2, bh - 1.2); }
+  const R = Math.max(6, Math.min(w, h) / 2 - b * 1.7); g.strokeStyle = 'rgba(255,214,150,.26)'; g.lineWidth = Math.max(1.2, k); // the round old town seen from above
+  for (const r of [1, .93, .3]) { g.beginPath(); g.arc(w / 2, h / 2, R * r, 0, 7); g.stroke(); }
+  for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, l = i % 2 ? .62 : .3; g.beginPath(); g.moveTo(w / 2 + Math.cos(a) * R * l, h / 2 + Math.sin(a) * R * l); g.lineTo(w / 2 + Math.cos(a) * R * .93, h / 2 + Math.sin(a) * R * .93); g.stroke(); }
+  frame(g, w, h, b, '#dca765');
+  for (const [x, y, corner, side] of along(w, h, b / 2, b * .82)) { g.save(); g.translate(x, y); g.rotate(corner ? 0 : side ? (x < w / 2 ? -Math.PI / 2 : Math.PI / 2) : y < h / 2 ? 0 : Math.PI);
+    if (corner) { g.fillStyle = '#8b2e1c'; poly(g, star(0, 0, b * .42, b * .24, 8)); g.fill(); disc(g, 0, 0, b * .12, '#ffe3ad'); }
+    else { const a = b * .25; g.fillStyle = '#4a2110'; g.beginPath(); g.moveTo(-a, b * .34); g.lineTo(-a, -b * .06); g.quadraticCurveTo(-a, -b * .28, 0, -b * .38); g.quadraticCurveTo(a, -b * .28, a, -b * .06); g.lineTo(a, b * .34); g.closePath(); g.fill(); g.lineWidth = Math.max(.8, k * .6); g.strokeStyle = '#fff0cf'; g.stroke(); disc(g, 0, b * .06, b * .08, '#ffc53a'); }
+    g.restore(); }
+  lines(g, w, h, k, [[k, '#7b3f1c'], [b - k, '#7b3f1c'], [b + k, '#ffd79a']]);
+}
+// A starry night over the mountains, worked in silver
+function night(canvas, w, h, k) {
+  const g = surface(canvas, w, h), b = 20 * k; let f = g.createLinearGradient(0, 0, 0, h); f.addColorStop(0, '#0b1033'); f.addColorStop(.6, '#25235f'); f.addColorStop(1, '#46306f'); g.fillStyle = f; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < w * h / 1500; i++) { const v = speck(i, 5); disc(g, speck(i, 13) * w, speck(i, 29) * h * .8, .5 + v * 1.3, `rgba(255,255,255,${.2 + v * .5})`); }
+  const mx = w * .78, my = b + (h - 2 * b) * .2, mr = Math.min(w, h) * .075; f = g.createRadialGradient(mx, my, 0, mx, my, mr * 4); f.addColorStop(0, 'rgba(220,230,255,.35)'); f.addColorStop(1, 'rgba(220,230,255,0)'); g.fillStyle = f; g.fillRect(0, 0, w, h); disc(g, mx, my, mr, '#d5daf0'); disc(g, mx - mr * .4, my - mr * .15, mr * .86, '#171a49');
+  [['#4d4893', .3], ['#2d2b69', .21], ['#14153a', .12]].forEach(([c, t], j) => { const n = 9 + j * 2, tops = []; g.beginPath(); g.moveTo(0, h); for (let i = 0; i <= n; i++) { const x = w * i / n, y = h - b - h * t * (i % 2 ? 1 : .5 + speck(i, j + 2) * .3); g.lineTo(x, y); if (i % 2) tops.push([x, y]); } g.lineTo(w, h); g.closePath(); g.fillStyle = c; g.fill(); if (j < 2) for (const [x, y] of tops) { const q = h * t * .12; poly(g, [[x, y], [x + q * .7, y + q], [x + q * .2, y + q * .75], [x - q * .2, y + q * 1.1], [x - q * .7, y + q]]); g.fillStyle = 'rgba(225,232,255,.6)'; g.fill(); } });
+  f = g.createLinearGradient(0, 0, w, h); f.addColorStop(0, '#eef1fa'); f.addColorStop(.3, '#8c94b4'); f.addColorStop(.6, '#dfe4f3'); f.addColorStop(1, '#717a9e'); frame(g, w, h, b, f);
+  for (const [x, y, corner] of along(w, h, b / 2, b * .95)) { poly(g, star(x, y, b * (corner ? .42 : .3), b * (corner ? .17 : .1), corner ? 8 : 4)); g.fillStyle = corner ? '#3b2f86' : '#1c2258'; g.fill(); disc(g, x, y, b * .07, '#ffffff'); }
+  lines(g, w, h, k, [[k, '#4c557c'], [b - k, '#4c557c'], [b + k, '#f4f6ff']]);
+}
+// The flag of Kurdistan: red, white and green, and a sun of 21 rays, in a golden frame
+function flag(canvas, w, h, k) {
+  const g = surface(canvas, w, h), b = 20 * k, W = w - 2 * b, H = h - 2 * b, cx = w / 2, cy = h / 2, R = Math.min(H * .25, W * .36);
+  [['#ed2024', 0], ['#ffffff', 1], ['#278e43', 2]].forEach(([c, i]) => { g.fillStyle = c; g.fillRect(b, b + H * i / 3, W, H / 3 + 1); });
+  poly(g, star(cx, cy, R, R * .56, 21)); g.fillStyle = '#febd11'; g.fill(); disc(g, cx, cy, R * .57, '#febd11');
+  let f = g.createLinearGradient(b, 0, b + W, H * .12); // folds of silk
+  for (let i = 0; i <= 60; i++) { const v = Math.sin(i / 60 * Math.PI * 9) * .6 + Math.sin(i / 60 * Math.PI * 4 + 1) * .4; f.addColorStop(i / 60, v > 0 ? `rgba(255,255,255,${v * .12})` : `rgba(20,10,30,${-v * .12})`); }
+  g.fillStyle = f; g.fillRect(b, b, W, H);
+  f = g.createLinearGradient(0, 0, w, h); ['#fff3b8', '#d99a1c', '#ffe58a', '#b06d08', '#ffe27a', '#c98410', '#fff0ad'].forEach((c, i) => f.addColorStop(i / 6, c)); frame(g, w, h, b, f);
+  for (const [x, y, corner] of along(w, h, b / 2, b * 1.05)) { const r = b * (corner ? .43 : .3); if (corner) { disc(g, x, y, r, '#8c1218'); poly(g, star(x, y, r * .9, r * .5, 21)); g.fillStyle = '#febd11'; g.fill(); } else { poly(g, [[x, y - r], [x + r, y], [x, y + r], [x - r, y]]); g.fillStyle = Math.round((x + y) / b) % 2 ? '#c5161d' : '#1d7a38'; g.fill(); g.lineWidth = Math.max(.8, k * .6); g.strokeStyle = '#fffbe2'; g.stroke(); disc(g, x, y, r * .28, '#fffbe2'); } }
+  lines(g, w, h, k, [[k, '#7a4a05'], [b - k, '#7a4a05'], [b + k * .6, '#fff3b8']]);
 }
 export function weave(canvas, w, h, rug = RUGS[0], k = 3) {
   if (rug.paint) return rug.paint(canvas, w, h, k);
