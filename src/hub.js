@@ -4,6 +4,7 @@
 // an update or a lost connection never loses a match.
 import { DurableObject } from 'cloudflare:workers';
 import * as E from './engine.js';
+import * as D from './dama.js';
 import { chooseMove } from './bot.js';
 import { START_COINS, TABLES, REWARD, GIFT, GIFT_EVERY, STAKES } from '../public/js/prices.js';
 import { THINGS } from '../public/js/throw.js';
@@ -12,6 +13,7 @@ import { mailOn, gmailKey, sendCode } from './mail.js';
 import { token, sha, hashPassword, same, cleanName, nameKey, digits } from './auth.js';
 
 const DAY = 864e5, MIN = 6e4, GONE = 90000;
+const GAMES = ['domino', 'dama'];
 const BOT_NAMES = ['شێرکۆ', 'هێمن', 'ڕۆژین', 'دلێر', 'شیلان', 'کاروان'];
 const LEVELS = ['easy', 'medium', 'hard'];
 const pick = (v, list, d) => (list.includes(v) ? v : d);
@@ -367,12 +369,12 @@ export class Hub extends DurableObject {
       timer: pick(o.timer, E.TIMERS, 30), teams: !!o.teams,
     };
   }
-  create(uid, { pub = false, cap = 4, opts, solo = false, match = false, stake = 0 }) {
+  create(uid, { pub = false, cap = 4, opts, solo = false, match = false, stake = 0, game = 'domino' }) {
     if (this.at.has(uid)) throw 'inroom';
     if (this.rooms.size > 500) throw 'busy';
     let code;
     do code = String(100000 + E.secureRandom(900000)); while (this.rooms.has(code));
-    const r = { code, pub, solo, match, stake, agreed: [], owner: uid, cap, opts: this.options(opts), seats: Array(cap).fill(null), state: 'lobby', chat: [], kicked: [], g: null, turnAt: 0, empty: null, made: Date.now() };
+    const r = { code, pub, solo, match, stake, game, agreed: [], owner: uid, cap, opts: this.options(opts), seats: Array(cap).fill(null), state: 'lobby', chat: [], kicked: [], g: null, turnAt: 0, empty: null, made: Date.now() };
     this.rooms.set(code, r);
     this.sit(r, uid);
     return r;
@@ -398,8 +400,8 @@ export class Hub extends DurableObject {
   }
   // Online play: people searching for the same size of table (2 or 4) are brought to one table, however they came to be waiting.
   pairUp() {
-    for (const cap of [2, 4]) for (const stake of STAKES) {
-      const wait = [...this.rooms.values()].filter(r => r.match && r.cap === cap && (r.stake || 0) === stake && r.state === 'lobby' && r.seats.includes(null) && this.anyone(r)).sort((a, b) => a.made - b.made);
+    for (const game of GAMES) for (const cap of [2, 4]) for (const stake of STAKES) {
+      const wait = [...this.rooms.values()].filter(r => r.match && (r.game || 'domino') === game && r.cap === cap && (r.stake || 0) === stake && r.state === 'lobby' && r.seats.includes(null) && this.anyone(r)).sort((a, b) => a.made - b.made);
       wait.forEach((r, i) => {
         const moved = [];
         for (const from of wait.slice(i + 1)) for (const s of [...from.seats]) {
@@ -430,8 +432,8 @@ export class Hub extends DurableObject {
     else {
       if (r.owner === uid) r.owner = (rest.find(s => this.online(s.uid)) || rest[0]).uid;
       if (!this.anyone(r)) r.empty ||= Date.now();
-      const sides = r.state === 'play' && r.g.phase !== 'over' && r.pot ? new Set(r.seats.flatMap((s, p) => (s.uid && !s.left ? [E.sideOf(r.g, p)] : []))) : null;
-      if (sides?.size === 1) { E.forfeit(r.g, [...sides][0]); this.changed(r); } // the coins go to whoever stayed
+      const sides = r.state === 'play' && r.g.phase !== 'over' && (r.pot || r.game === 'dama') ? new Set(r.seats.flatMap((s, p) => (s.uid && !s.left ? [E.sideOf(r.g, p)] : []))) : null;
+      if (sides?.size === 1) { (r.game === 'dama' ? D : E).forfeit(r.g, [...sides][0]); this.changed(r); } // the coins go to whoever stayed
       else { this.save(r); this.show(r); }
       if (r.match) this.pairUp();
     }
@@ -452,7 +454,8 @@ export class Hub extends DurableObject {
     r.state = 'play'; r.fullAt = null; r.recorded = false; r.pay = null;
     r.ranked = seats.filter(s => s.uid).length >= 2;
     r.best = seats.map(() => 0);
-    r.g = E.newMatch({ ...r.opts, n: seats.length });
+    if (r.game === 'dama' && (seats.length !== 2 || seats.some(s => s.bot))) throw 'few';
+    r.g = r.game === 'dama' ? D.newGame() : E.newMatch({ ...r.opts, n: seats.length });
     this.changed(r);
     for (const s of seats) if (s.uid) this.presence(s.uid);
   }
@@ -467,14 +470,14 @@ export class Hub extends DurableObject {
     r.recorded = true;
     const g = r.g, id = token(8), now = Date.now();
     const here = r.seats.flatMap((s, p) => (s.uid && !s.left ? [p] : []));
-    if (r.pot && here.length && !here.some(p => E.sideOf(g, p) === g.champion)) g.champion = E.sideOf(g, here.reduce((a, p) => (g.scores[E.sideOf(g, p)] > g.scores[E.sideOf(g, a)] ? p : a))); // the computer finished for someone who left: the coins stay with those who are here
+    if (r.pot && g.champion !== null && here.length && !here.some(p => E.sideOf(g, p) === g.champion)) g.champion = E.sideOf(g, here.reduce((a, p) => (g.scores[E.sideOf(g, p)] > g.scores[E.sideOf(g, a)] ? p : a))); // the computer finished for someone who left: the coins stay with those who are here
     const won = p => E.sideOf(g, p) === g.champion;
     const players = r.seats.map((s, p) => ({ ...this.who(s), left: !!s.left, points: g.scores[E.sideOf(g, p)], win: won(p) }));
     this.sql.exec('INSERT INTO matches VALUES(?,?,?,?,?,?,?,?)', id, now, g.mode, g.target, g.teams ? 1 : 0, r.ranked ? 1 : 0, g.round, JSON.stringify(players));
     r.seats.forEach((s, p) => {
       if (s.uid) this.sql.exec('INSERT OR REPLACE INTO results VALUES(?,?,?,?,?,?,?,?)', id, s.uid, now, won(p) && !s.left ? 1 : 0, g.scores[E.sideOf(g, p)], r.ranked ? 1 : 0, g.n, r.best[p] || 0);
     });
-    const lucky = here.filter(won);
+    const lucky = g.champion === null ? here : here.filter(won); // a draw: everyone takes back their own
     if (r.pot) { r.pay = r.seats.map((s, p) => { const i = lucky.indexOf(p), got = i < 0 ? 0 : Math.floor(r.pot / lucky.length) + (i < r.pot % lucky.length ? 1 : 0); if (got) this.sql.exec('UPDATE users SET coins=coins+? WHERE id=?', got, s.uid); return got - r.stake; }); }
     else r.pay = r.seats.map((s, p) => (!s.uid || s.left ? 0 : r.ranked ? (won(p) ? REWARD.win : REWARD.lose) : won(p) ? REWARD.botWin : REWARD.botLose));
     if (!r.pot) r.seats.forEach((s, p) => { if (r.pay[p]) this.sql.exec('UPDATE users SET coins=coins+? WHERE id=?', r.pay[p], s.uid); });
@@ -490,11 +493,11 @@ export class Hub extends DurableObject {
   show(r) {
     const seats = r.seats.map(s => s && { ...this.who(s), on: !!s.bot || this.online(s.uid), left: !!s.left, mic: !!s.uid && this.mics.has(s.uid) });
     const base = {
-      code: r.code, pub: r.pub, solo: r.solo, match: !!r.match, stake: r.stake || 0, pot: r.pot || 0, agreed: r.agreed || [], owner: r.owner, cap: r.cap, opts: r.opts, state: r.state, seats,
+      code: r.code, pub: r.pub, solo: r.solo, game: r.game || 'domino', match: !!r.match, stake: r.stake || 0, pot: r.pot || 0, agreed: r.agreed || [], owner: r.owner, cap: r.cap, opts: r.opts, state: r.state, seats,
       fullAt: r.fullAt || null, deadline: this.deadline(r), now: Date.now(), next: r.next || [],
     };
     r.seats.forEach((s, p) => {
-      if (s?.uid && !s.left && this.online(s.uid)) this.send(s.uid, { t: 'room', room: { ...base, you: p, pay: r.pay?.[p] || 0, chat: r.chat, g: r.g && E.viewFor(r.g, p) } });
+      if (s?.uid && !s.left && this.online(s.uid)) this.send(s.uid, { t: 'room', room: { ...base, you: p, pay: r.pay?.[p] || 0, chat: r.chat, g: r.g && (r.game === 'dama' ? D : E).viewFor(r.g, p) } });
     });
   }
   say(r, line) {
@@ -521,11 +524,12 @@ export class Hub extends DurableObject {
     }
     const g = r.g;
     if (g.phase === 'over') return Infinity;
-    const gone = r.pot ? Math.min(...r.seats.map(s => (s.uid && !s.left && s.off ? s.off + GONE : Infinity))) : Infinity;
+    const gone = r.pot || r.game === 'dama' ? Math.min(...r.seats.map(s => (s.uid && !s.left && s.off ? s.off + GONE : Infinity))) : Infinity;
     return Math.min(gone, this.step(r));
   }
   step(r) { // when the game itself moves next
     const g = r.g;
+    if (r.game === 'dama') return this.deadline(r) ?? Infinity;
     if (g.phase === 'roundEnd') return r.turnAt + 14000;
     const s = r.seats[g.turn];
     if (E.mustPass(g, g.turn)) return r.turnAt + 1500;
@@ -558,9 +562,10 @@ export class Hub extends DurableObject {
       return;
     }
     const g = r.g;
-    const gone = r.pot && r.seats.find(s => s.uid && !s.left && s.off && s.off + GONE <= now + 5);
+    const gone = (r.pot || r.game === 'dama') && r.seats.find(s => s.uid && !s.left && s.off && s.off + GONE <= now + 5);
     if (gone) return this.leave(r, gone.uid); // playing for coins: away too long is the same as leaving
     if (this.step(r) > now + 5) return;
+    if (r.game === 'dama') { D.play(g, g.turn, D.best(g)); g.ev.auto = true; return this.changed(r); }
     if (g.phase === 'roundEnd') { E.startRound(g); return this.changed(r); }
     const p = g.turn, s = r.seats[p];
     const m = chooseMove(g, p, s.bot || 'medium');
@@ -590,7 +595,7 @@ export class Hub extends DurableObject {
 // Everything a signed-in player can ask for. Throwing a string sends that error back.
 const ACTIONS = {
   // rooms
-  create(uid, m) { const r = this.create(uid, { pub: !!m.pub, cap: int(m.cap, 2, 4, 4), opts: m.opts }); this.save(r); this.show(r); this.presence(uid); return { code: r.code }; },
+  create(uid, m) { const r = this.create(uid, { pub: !!m.pub, cap: m.game === 'dama' ? 2 : int(m.cap, 2, 4, 4), opts: m.opts, game: pick(m.game, GAMES, 'domino') }); this.save(r); this.show(r); this.presence(uid); return { code: r.code }; },
   solo(uid, m) {
     const k = int(m.bots, 1, 3, 1), r = this.create(uid, { cap: k + 1, opts: m.opts, solo: true });
     for (let i = 0; i < k; i++) this.seatBot(r, pick(m.level, LEVELS, 'medium'));
@@ -601,7 +606,7 @@ const ACTIONS = {
     const at = this.rooms.get(this.at.get(uid));
     if (at) { if (at.match) return; throw 'inroom'; }
     const stake = pick(m.stake, STAKES, 0); if (this.user(uid).coins < stake) throw 'coins';
-    const r = this.create(uid, { cap: m.cap === 4 ? 4 : 2, match: true, stake }); this.save(r); this.show(r); this.presence(uid); this.pairUp();
+    const r = this.create(uid, { cap: m.cap === 4 && m.game !== 'dama' ? 4 : 2, match: true, stake, game: pick(m.game, GAMES, 'domino') }); this.save(r); this.show(r); this.presence(uid); this.pairUp();
   },
   quick(uid) {
     if (this.at.has(uid)) throw 'inroom';
@@ -630,6 +635,7 @@ const ACTIONS = {
   },
   cap(uid, m) {
     const r = this.owned(uid, 'lobby'), k = int(m.cap, 2, 4, r.cap), taken = r.seats.filter(Boolean);
+    if (r.game === 'dama') throw 'bad';
     if (taken.length > k) throw 'full';
     r.cap = k; r.seats = [...taken, ...Array(k - taken.length).fill(null)];
     r.fullAt = r.pub && !r.seats.includes(null) ? Date.now() + 10000 : null;
@@ -639,7 +645,7 @@ const ACTIONS = {
     const r = this.owned(uid, 'lobby'), a = int(m.a, 0, r.cap - 1, 0), b = int(m.b, 0, r.cap - 1, 0);
     [r.seats[a], r.seats[b]] = [r.seats[b], r.seats[a]]; this.save(r); this.show(r);
   },
-  bot(uid, m) { const r = this.owned(uid, 'lobby'); if (r.stake) throw 'nobots'; this.seatBot(r, pick(m.level, LEVELS, 'medium')); this.save(r); this.show(r); },
+  bot(uid, m) { const r = this.owned(uid, 'lobby'); if (r.stake || r.game === 'dama') throw 'nobots'; this.seatBot(r, pick(m.level, LEVELS, 'medium')); this.save(r); this.show(r); },
   kick(uid, m) {
     const r = this.owned(uid, 'lobby'), s = r.seats[int(m.seat, 0, r.cap - 1, 0)];
     if (!s || s.uid === uid) throw 'bad';
@@ -649,6 +655,7 @@ const ACTIONS = {
   start(uid) { this.start(this.owned(uid, 'lobby')); },
   // game
   play(uid, m) { this.move(uid, (g, p) => E.play(g, p, String(m.tile), m.side === 'L' ? 'L' : 'R')); },
+  dama(uid, m) { this.move(uid, (g, p) => D.play(g, p, m.path), 'dama'); },
   draw(uid) { this.move(uid, (g, p) => E.draw(g, p)); },
   next(uid) { // everyone who is connected has pressed "continue"
     const r = this.room(uid);
@@ -837,9 +844,9 @@ Hub.prototype.seatBot = function (r, level) {
   r.seats[i] = { bot: level, name, avatar: { k: 'c', g: f ? 'f' : 'm', skin: x(4), hair: x(3), head: 1 + x(2), face: f ? 0 : 1 + x(3), cloth: x(8) } };
   r.fullAt = r.pub && !r.seats.includes(null) ? Date.now() + 10000 : null;
 };
-Hub.prototype.move = function (uid, fn) {
+Hub.prototype.move = function (uid, fn, game = 'domino') {
   const r = this.room(uid);
-  if (r.state !== 'play') throw 'phase';
+  if (r.state !== 'play' || (r.game || 'domino') !== game) throw 'phase';
   const p = r.seats.findIndex(s => s?.uid === uid && !s.left);
   const err = fn(r.g, p); // refused unless it is this player's turn and a legal move
   if (err) throw err;

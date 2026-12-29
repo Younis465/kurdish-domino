@@ -2,6 +2,7 @@ import { t, num, setLang, getLang, LANGS, LANG_NAMES, errText, date } from './i1
 import { avatar, teahouse, tile, back, weave, RUGS, CLOTH, SKIN, HAIR } from './art.js';
 import { TABLES, REWARD, GIFT, STAKES } from './prices.js';
 import { api, ask, connect, disconnect, listen } from './net.js';
+import * as Board from './damaboard.js';
 import { PHRASES } from './phrases.js';
 import { fly, THINGS, LOOK } from './throw.js';
 import * as S from './sound.js';
@@ -70,6 +71,12 @@ const SCREENS = {
       <button type="button" class="link" data-act="authTab" data-v="${m === 'reset' ? 'signin' : 'reset'}">${m === 'reset' ? t('back') : t('forgot')}</button>
       <div class="langs">${LANGS.map(([k], i) => `<button type="button" data-act="lang" data-v="${k}" aria-pressed="${getLang() === k}">${LANG_NAMES[getLang()][i]}</button>`).join('')}</div></form></main>`;
   },
+  dama() {
+    return page(t('dama'), `<button class="slab gold wide" data-act="search" data-game="dama">${ic('globe')}<span><b>${t('damaFind')}</b><small>${t('onlineSub')}</small></span></button>
+      <button class="slab red wide" data-act="damaRoom">${ic('plus')}<span><b>${t('damaRoom')}</b><small>${t('createSub')}</small></span></button>
+      <button class="slab green wide" data-act="open" data-v="join">${ic('key')}<span><b>${t('join')}</b><small>${t('joinSub')}</small></span></button>
+      <section class="panel"><h2>${t('damaRules')}</h2><ol class="how">${[1, 2, 3, 4, 5].map(i => `<li>${t('d' + i)}</li>`).join('')}</ol></section>`);
+  },
   link() { // an older account adds its Gmail
     return `<main class="auth"><div class="hero">${teahouse()}</div><form class="card" data-form="link"><h1 class="logo">${t('title')}</h1><h2>${t('linkT')}</h2><p>${G.linkTo ? t('codeSent', `<b dir="ltr">${esc(G.linkTo)}</b>`) : t('linkWhy')}</p>
       ${G.linkTo ? `<label>${t('mailCode')}<input id="l-code" class="codein" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>` : `<label>${t('mail')}<input id="l-mail" type="email" name="email" autocomplete="email" dir="ltr" placeholder="name@gmail.com" required value="${esc(G.fMail || '')}"></label>`}
@@ -86,7 +93,8 @@ const SCREENS = {
       <nav class="deck"><button class="slab gold wide" data-act="search">${ic('globe')}<span><b>${t('online')}</b><small>${t('onlineSub')}</small></span></button>
       <button class="slab red" data-act="open" data-v="create">${ic('plus')}<span><b>${t('create')}</b><small>${t('createSub')}</small></span></button>
       <button class="slab green" data-act="open" data-v="join">${ic('key')}<span><b>${t('join')}</b><small>${t('joinSub')}</small></span></button>
-      <button class="slab blue wide" data-act="open" data-v="solo">${ic('bot')}<span><b>${t('solo')}</b><small>${t('soloSub')}</small></span></button></nav>
+      <button class="slab blue wide" data-act="open" data-v="solo">${ic('bot')}<span><b>${t('solo')}</b><small>${t('soloSub')}</small></span></button>
+      <button class="slab dama wide" data-act="open" data-v="dama"><i class="mini-dama"></i><span><b>${t('dama')}</b><small>${t('damaSub')}</small></span></button></nav>
       <nav class="minis">${small('friends', 'people', 'friends')}${small('board', 'cup', 'board')}${small('history', 'clock', 'history')}${small('learn', 'book', 'learn')}${small('settings', 'gear', 'settings')}</nav></main>`;
   },
   create() { return page(t('create'), `<div class="panel">${field(t('players'), chips('cap', [2, 3, 4].map(n => [n, num(n)]), G.cap, 'cap0'))}${optionFields(G.opts, { cap: G.cap })}</div>${btn('create', t('create'), 'gold big')}`); },
@@ -104,7 +112,7 @@ const SCREENS = {
   },
   history() {
     ask('history').then(r => { const el = $('#hl'); if (!el || !r.ok) return;
-      el.innerHTML = r.ok.length ? r.ok.map(m => `<li class="row match ${m.w ? 'w' : 'l'}"><b class="tag">${t(m.w ? 'won' : 'lost')}</b><span class="grow"><span class="mp">${m.players.map(p => `<span class="${p.win ? 'win' : ''}">${face(p, 's')}<b>${esc(p.name)}</b> ${num(p.points)}</span>`).join('')}</span><small>${t(m.mode)} · ${date(m.ts)}</small></span></li>`).join('') : `<li class="empty">${t('noHistory')}</li>`; });
+      el.innerHTML = r.ok.length ? r.ok.map(m => `<li class="row match ${m.w ? 'w' : 'l'}"><b class="tag">${t(m.w ? 'won' : m.players.some(p => p.win) ? 'lost' : 'draw_')}</b><span class="grow"><span class="mp">${m.players.map(p => `<span class="${p.win ? 'win' : ''}">${face(p, 's')}<b>${esc(p.name)}</b> ${num(p.points)}</span>`).join('')}</span><small>${t(m.mode)} · ${date(m.ts)}</small></span></li>`).join('') : `<li class="empty">${t('noHistory')}</li>`; });
     return page(t('history'), `<ul class="list" id="hl"><li class="empty">${t('loading')}</li></ul>`);
   },
   profile() {
@@ -168,7 +176,7 @@ function searching() { // looking for someone, anywhere, who also pressed Play O
   const r = G.room, n = r.seats.filter(Boolean).length, full = n === r.cap, four = r.cap === 4;
   const who = (s, me) => `<div class="${s ? '' : 'foe'}">${s ? face(s, four ? 'l' : 'xl') : `<span class="face ${four ? 'l' : 'xl'}"><span class="pic up">${ic('people')}</span></span>`}<b>${me ? t('you') : s ? esc(s.name) : '…'}</b></div>`;
   const mine = r.seats.find(s => s?.uid === G.me.uid), others = [...r.seats.filter(s => s && s !== mine), ...r.seats.filter(s => !s)];
-  return `<main class="page seek ${full ? 'found' : ''}"><header class="bar"><button class="round" data-act="leaveNow" aria-label="${t('cancel')}">${ic('back', 'flip')}</button><h1>${t('online')}</h1><span></span></header><div class="body">
+  return `<main class="page seek ${full ? 'found' : ''}"><header class="bar"><button class="round" data-act="leaveNow" aria-label="${t('cancel')}">${ic('back', 'flip')}</button><h1>${t(r.game === 'dama' ? 'dama' : 'online')}</h1><span></span></header><div class="body">
     ${r.stake ? `<p class="center"><span class="won">${coin}${t('pot', num(r.stake * r.cap))}</span></p>` : ''}<h2 class="center" role="status">${t(full ? (four ? 'foesFound' : 'foeFound') : four ? 'searching4' : 'searching')}</h2>${four ? `<p class="center tally">${num(n)} / ${num(4)}</p>` : ''}
     <div class="versus ${four ? 'four' : ''}">${who(mine, true)}${four ? '' : `<i>${full ? 'VS' : ''}</i>`}${others.map(s => who(s)).join('')}</div>
     ${full ? `<p class="center"><span data-left="${r.fullAt}" data-tpl="autoStart"></span></p>` : `<p class="note center">${t(four ? 'searchNote4' : 'searchNote')}</p><div class="col">${btn('leaveNow', t('stopSearch'), 'red big')}${btn('searchSolo', ic('bot') + t('solo'), 'blue big')}</div>`}</div></main>`;
@@ -177,15 +185,15 @@ function lobby() {
   if (G.room.match) return searching();
   const r = G.room, own = isOwner(), n = r.seats.filter(Boolean).length;
   const seat = (s, i) => s ? `<li class="seat ${r.opts.teams && r.cap === 4 ? 'tm' + i % 2 : ''}">${face(s, 'l', s.uid === r.owner ? `<span class="crown">${ic('crown')}</span>` : '')}<b>${esc(s.name)}</b><small>${s.bot ? t(s.bot) : s.uid === G.me.uid ? t('you') : s.on ? '' : t('away')}</small>${own && s.uid !== G.me.uid ? `<button class="round sm x" data-act="kick" data-v="${i}" aria-label="${t('remove')}">${ic('x')}</button>` : ''}${own && r.cap > 2 ? `<button class="round sm sw" data-act="swap" data-v="${i}" aria-label="${t('swap')}">${ic('swap')}</button>` : ''}</li>`
-    : `<li class="seat free"><span class="face l"><span class="pic up">${ic('people')}</span></span><b>${t('seatFree')}</b>${own ? `<button class="link" data-act="addBot">${t('addBot')}</button>` : ''}</li>`;
-  return `<main class="page lobby"><header class="bar"><button class="round" data-act="leave" aria-label="${t('leaveRoom')}">${ic('door', 'flip')}</button><h1>${t('room')}</h1><button class="round" data-act="chat" aria-label="${t('chat')}">${ic('chat')}${G.unread ? `<em>${num(G.unread)}</em>` : ''}</button></header><div class="body">
+    : `<li class="seat free"><span class="face l"><span class="pic up">${ic('people')}</span></span><b>${t('seatFree')}</b>${own && r.game !== 'dama' ? `<button class="link" data-act="addBot">${t('addBot')}</button>` : ''}</li>`;
+  return `<main class="page lobby"><header class="bar"><button class="round" data-act="leave" aria-label="${t('leaveRoom')}">${ic('door', 'flip')}</button><h1>${r.game === 'dama' ? t('dama') : t('room')}</h1><button class="round" data-act="chat" aria-label="${t('chat')}">${ic('chat')}${G.unread ? `<em>${num(G.unread)}</em>` : ''}</button></header><div class="body">
     <section class="panel mid ticket"><span>${t('roomCode')}</span><strong>${code(r.code)}</strong><div class="duo"><a class="btn green" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(shareText())}">${ic('wa')}${t('whatsapp')}</a>${btn('copy', ic('copy') + t('copy'), 'blue')}${navigator.share ? btn('share', ic('share') + t('share'), 'blue') : ''}${btn('inviteList', ic('people') + t('invite'), 'red')}</div></section>
     <ul class="seats c${r.cap}">${r.seats.map(seat).join('')}</ul>
     ${own ? `<p class="center">${r.fullAt ? `<span data-left="${r.fullAt}" data-tpl="autoStart"></span>` : n < 2 ? t('waitPlayers') : r.stake && r.seats.some(s => s && s.uid !== r.owner && !r.agreed.includes(s.uid)) ? t('waitAgree') : ''}</p>${btn('start', t('start'), 'gold big', n < 2 ? 'disabled' : '')}` : `<p class="callout center">${r.fullAt ? `<span data-left="${r.fullAt}" data-tpl="autoStart"></span>` : t('waitOwner')}</p>`}
     ${own ? `<section class="panel">${field(t('stake'), stakeChips(r.stake, 'stake'), r.stake ? t('pot', num(r.stake * n)) : '')}</section>` : r.stake ? `<section class="panel mid"><p class="won">${coin}${num(r.stake)}</p><p>${t('pot', num(r.stake * n))}</p>${r.agreed.includes(G.me.uid) ? `<p class="note">${t('agreed')}</p>` : btn('agree', t('agree', num(r.stake)), 'green big')}</section>` : ''}
-    <section class="panel"><h2>${t('options')}</h2>${own ? field(t('players'), chips('cap', [2, 3, 4].map(k => [k, num(k), k < n]), r.cap, 'cap')) : ''}${optionFields(r.opts, { cap: r.cap, locked: !own })}</section></div></main>`;
+    <section class="panel"><h2>${t('options')}</h2>${r.game === 'dama' ? (own ? field(t('timer'), chips('timer', [0, 20, 30, 45, 60].map(n => [n, n ? t('sec', num(n)) : t('noTimer')]), r.opts.timer)) : `<p>${t('timer')}: <b>${r.opts.timer ? t('sec', num(r.opts.timer)) : t('noTimer')}</b></p>`) : `${own ? field(t('players'), chips('cap', [2, 3, 4].map(k => [k, num(k), k < n]), r.cap, 'cap')) : ''}${optionFields(r.opts, { cap: r.cap, locked: !own })}`}</section></div></main>`;
 }
-const roomLink = () => `${location.origin}/r/${G.room.code}`, shareText = () => `${t('shareText', num(G.room.code))}\n${roomLink()}`;
+const roomLink = () => `${location.origin}/r/${G.room.code}`, shareText = () => `${t(G.room.game === 'dama' ? 'shareDama' : 'shareText', num(G.room.code))}\n${roomLink()}`;
 
 // ---------- the table
 function gameShell() {
@@ -199,10 +207,14 @@ const sideOf = (g, p) => g.teams ? p % 2 : p;
 const nameOf = i => { const s = G.room.seats[i]; return s.uid === G.me.uid ? t('you') : esc(s.name); };
 const sideName = (g, s) => g.teams ? t('and', nameOf(s), nameOf(s + 2)) : nameOf(s);
 
+// people
+const status = s => s.left ? t('gone') : !s.on ? t('away') : '';
+function plate(s, i) { const r = G.room, g = r.g; const p = i === r.you ? '' : seatPos(i, g.n, r.you), turn = g.phase === 'play' && g.turn === i;
+    return `<div class="pl ${p || 'self'} ${turn ? 'turn' : ''} ${status(s) ? 'off' : ''} ${g.teams ? 'tm' + i % 2 : ''}" data-seat="${i}"><button class="bare" ${s.uid !== G.me.uid ? `data-act="seat" data-v="${i}"` : 'tabindex="-1"'}>${face(s, 'g', `${turn && r.deadline ? `<svg class="ring" viewBox="0 0 100 100" data-dead="${r.deadline}"><circle cx="50" cy="50" r="47" pathLength="100"/></svg>` : ''}${s.mic ? `<span class="mk">${ic('mic')}</span>` : ''}`)}</button><b class="pn">${nameOf(i)}</b><span class="pt">${num(g.scores[sideOf(g, i)])}</span>${status(s) ? `<small>${status(s)}</small>` : g.k === 'dama' ? `<span class="cnt">${i === g.white ? '⚪' : '🔴'}<b>${num([...g.board].filter(c => c.toLowerCase() === (i === g.white ? 'w' : 'b')).length)}</b></span>` : i === r.you ? '' : `<span class="cnt">${back}<b>${num(g.counts[i])}</b></span>`}<span class="bub"></span></div>`; }
 function speak(i, what, cls) { const s = G.room?.seats[i]; if (!s || G.muted.has(s.uid)) return; bubble(s, t('p_' + what), cls); S.say(what, PHRASES.indexOf(what)); }
 function drawGame() {
   const r = G.room, g = r.g;
-  if (!$('.game') || $('.game').dataset.n != g.n) { app.innerHTML = gameShell(); G.half = null; G.seq = -1; G.sel = null; $('#chain').innerHTML = ''; paintRug(); }
+  if (!$('.game') || $('.game').dataset.n != g.n || $('.damas')) { app.innerHTML = gameShell(); G.half = null; G.seq = -1; G.sel = null; $('#chain').innerHTML = ''; paintRug(); }
   const fresh = g.seq !== G.seq, first = G.seq === -1, ev = g.ev;
   if (fresh) {
     G.sel = null;
@@ -213,10 +225,6 @@ function drawGame() {
     }
     if (g.chain.length < 1) { $('#chain').innerHTML = ''; G.half = null; }
   }
-  // people
-  const status = s => s.left ? t('gone') : !s.on ? t('away') : '';
-  const plate = (s, i) => { const p = i === r.you ? '' : seatPos(i, g.n, r.you), turn = g.phase === 'play' && g.turn === i;
-    return `<div class="pl ${p || 'self'} ${turn ? 'turn' : ''} ${status(s) ? 'off' : ''} ${g.teams ? 'tm' + i % 2 : ''}" data-seat="${i}"><button class="bare" ${s.uid !== G.me.uid ? `data-act="seat" data-v="${i}"` : 'tabindex="-1"'}>${face(s, 'g', `${turn && r.deadline ? `<svg class="ring" viewBox="0 0 100 100" data-dead="${r.deadline}"><circle cx="50" cy="50" r="47" pathLength="100"/></svg>` : ''}${s.mic ? `<span class="mk">${ic('mic')}</span>` : ''}`)}</button><b class="pn">${nameOf(i)}</b><span class="pt">${num(g.scores[sideOf(g, i)])}</span>${status(s) ? `<small>${status(s)}</small>` : i === r.you ? '' : `<span class="cnt">${back}<b>${num(g.counts[i])}</b></span>`}<span class="bub"></span></div>`; };
   const order = g.n === 2 ? [1] : g.n === 3 ? [2, 1] : [3, 2, 1]; // left to right on the table
   $('#others').innerHTML = order.map(k => { const i = (r.you + k) % g.n; return plate(r.seats[i], i); }).join('');
   $('#me').innerHTML = plate(r.seats[r.you], r.you);
@@ -230,6 +238,28 @@ function drawGame() {
 function inOrder(hand) { // the player's own arrangement; new tiles go to the end
   const at = x => { const i = (G.order || []).indexOf(x); return i < 0 ? 99 : i; };
   return hand.map((x, i) => [x, i]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(x => x[0]);
+}
+function drawDama() {
+  const r = G.room, g = r.g, mine = g.phase === 'play' && g.turn === r.you;
+  if (!$('.damas')) { app.innerHTML = gameShell(); $('.game').classList.add('damas'); $('#chain').outerHTML = '<div id="board" dir="ltr"></div>'; $('#pile').remove(); $('#hand').remove(); $('#board').addEventListener('click', e => { if (G.room?.g?.phase === 'play') { Board.tap(e); sayDama(); } }); Board.forget(); G.seq = -1; G.fit = true; }
+  if (G.seq !== -1 && g.seq !== G.seq && mine) setTimeout(() => S.sfx('turn'), 420);
+  G.seq = g.seq;
+  $('#others').innerHTML = plate(r.seats[1 - r.you], 1 - r.you); $('#me').innerHTML = plate(r.seats[r.you], r.you);
+  for (const [k, b] of Object.entries(G.bubbles)) showBubble(k, b);
+  $('#score').innerHTML = `<span class="rd">${t('dama')}${r.pot ? `<em>${coin}${num(r.pot)}</em>` : ''}</span>`;
+  $('#vb').innerHTML = ic(V.inVoice() ? 'mic' : 'micoff'); $('#vb').classList.toggle('live', V.inVoice()); chatBadge();
+  if (G.fit) { G.fit = false; sayDama(); paintRug(); fitBoard(); }
+  Board.draw($('#board'), g, { me: r.you, sound: k => S.sfx('place', k === 'take' ? .7 : 1.1), send: path => go('dama', { path }).then(ok => { if (!ok) Board.undo(); }) });
+  sayDama(); endDama();
+}
+function sayDama() { const { g, seats, you } = G.room, mine = g.phase === 'play' && g.turn === you; $('#say').className = mine ? 'on' : ''; $('#say').innerHTML = g.phase !== 'play' ? '' : `<span>${!mine ? t('turnOf', esc(seats[g.turn].name)) : g.legal[0]?.caps.length ? t('mustTake') : `${t('yourTurn')} — ${t('moveMan')}`}</span>`; }
+function fitBoard() { const el = $('#board'); if (!el) return; const b = el.parentElement, side = Math.floor(Math.min(b.clientWidth - 20, b.clientHeight - 34) / 8) * 8; el.style.width = el.style.height = side + 'px'; }
+function endDama() {
+  const r = G.room, g = r.g; if (g.phase === 'play') { if (G.modal === 'result') closeModal(); G.shown = null; return; }
+  const key = 'dama' + g.seq + r.code, won = g.champion === r.you, tie = g.champion === null;
+  if (G.shown !== key) { G.shown = key; G.resultAt = Date.now() + (g.result.kind === 'left' ? 300 : 1500); setTimeout(() => { if (G.shown === key && G.room?.g) { S.sfx(tie ? 'notify' : won ? 'win' : 'lose'); endDama(); if (won) confetti(); } }, G.resultAt - Date.now()); return; }
+  if (Date.now() < G.resultAt - 30 || (G.modal && G.modal !== 'result')) return;
+  modal(`<div class="end ${won ? 'yes' : ''}"><small>${t('over')}</small><h2>${t(tie ? 'draw_' : won ? 'youWin' : 'youLose')}</h2><div class="champ">${r.seats.map((s, i) => tie || i === g.champion ? face(s, 'xl', tie ? '' : `<span class="crown">${ic('crown')}</span>`) : '').join('')}</div>${g.result.kind === 'left' ? `<p class="note">${t('foeLeft')}</p>` : ''}${r.pay ? `<p class="won ${r.pay < 0 ? 'lost' : ''}">${coin}${r.pay < 0 ? t('lostCoins', num(-r.pay)) : t('gotCoins', num(r.pay))}</p>` : ''}${isOwner() || r.match ? btn('again', t('again'), 'gold big') : `<p class="note">${t('waitAgain')}</p>`}${btn('leaveNow', t('leaveRoom'), 'plain')}</div>`, 'result'); G.modal = 'result';
 }
 function drawHand() {
   if (G.drag?.on) { G.drag.stale = true; return; } // not under the finger; redrawn when it lets go
@@ -286,7 +316,7 @@ function drawResult() {
 }
 function confetti() { const c = document.createElement('div'); c.className = 'confetti'; c.innerHTML = Array.from({ length: 70 }, (_, i) => `<i style="left:${Math.random() * 100}%;animation-delay:${Math.random() * .9}s;animation-duration:${2 + Math.random() * 1.600}s;background:${['#f0b02e', '#e0333f', '#29a36a', '#fff5e1', '#2f8de0'][i % 5]}"></i>`).join(''); document.body.append(c); setTimeout(() => c.remove(), 4800); }
 function paintRug() { const c = $('#rug'); if (!c) return; const id = tableId(); c.parentElement.dataset.rug = id; const b = c.parentElement.getBoundingClientRect(); weave(c, b.width, b.height, RUGS.find(x => x.id === id) || RUGS[0], b.width < 600 ? 1.2 : b.height < 320 ? 1.3 : 2); }
-let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if ($('.game')) { paintRug(); G.half = null; drawChain(); } }, 120); });
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if ($('.damas')) { paintRug(); fitBoard(); } else if ($('.game')) { paintRug(); G.half = null; drawChain(); } }, 120); });
 
 // speech bubbles over the players
 function bubble(s, text, cls = '') { const k = s.uid || s.name; G.bubbles[k] = { text, cls, until: Date.now() + 3200 }; showBubble(k, G.bubbles[k]); setTimeout(() => { if (G.bubbles[k]?.until <= Date.now() + 20) { delete G.bubbles[k]; showBubble(k, null); } }, 3250); }
@@ -306,7 +336,7 @@ function render() {
   if (!G.me) { app.innerHTML = SCREENS.auth(); return; }
   const r = G.room;
   if (!r && G.me.mustMail) G.screen = 'link';
-  if (r?.state === 'play') return drawGame();
+  if (r?.state === 'play') return r.game === 'dama' ? drawDama() : drawGame();
   if (r) { app.innerHTML = lobby(); return; }
   const y = $('.body')?.scrollTop, same = app.dataset.s === G.screen; app.dataset.s = G.screen;
   app.innerHTML = SCREENS[G.screen](); if (same && y) $('.body').scrollTop = y;
@@ -335,10 +365,11 @@ const A = {
   lang(d) { keepAuth(); setLang(d.v); mem.set('lang', d.v); render(); },
   opt(d) { const v = val(d.v); if (G.room) return go('opts', { opts: { [d.k]: v } }); G.opts[d.k] = v; mem.set('opts', G.opts); render(); },
   cap0(d) { G.cap = +d.v; render(); }, cap: d => go('cap', { cap: +d.v }), solo0(d) { G.solo[d.k] = val(d.v); mem.set('solo', G.solo); render(); }, span(d) { G.span = d.v; render(); },
-  create: () => go('create', { cap: G.cap, opts: G.opts }), solo: () => go('solo', { ...G.solo, opts: G.opts }), search() { const f = G.find; if (G.me.coins < f.stake) f.stake = 0; modal(`${shut()}<h2>${t('howMany')}</h2><div class="sizes">${[2, 4].map(k => `<button class="slab ${k === 2 ? 'gold' : 'green'}" data-act="findCap" data-v="${k}" aria-pressed="${f.cap === k}"><span class="dots">${ic('person').repeat(k)}</span><b>${t('nPlayers', num(k))}</b></button>`).join('')}</div>
+  create: () => go('create', { cap: G.cap, opts: G.opts }), solo: () => go('solo', { ...G.solo, opts: G.opts }), damaRoom: () => go('create', { game: 'dama', opts: G.opts }),
+  search(d) { if (d?.act === 'search') G.findGame = d.game || 'domino'; const f = G.findGame === 'dama' ? { ...G.find, cap: 2 } : G.find; if (G.me.coins < f.stake) f.stake = G.find.stake = 0; modal(`${shut()}${G.findGame === 'dama' ? `<h2>${t('dama')}</h2>` : `<h2>${t('howMany')}</h2><div class="sizes">${[2, 4].map(k => `<button class="slab ${k === 2 ? 'gold' : 'green'}" data-act="findCap" data-v="${k}" aria-pressed="${f.cap === k}"><span class="dots">${ic('person').repeat(k)}</span><b>${t('nPlayers', num(k))}</b></button>`).join('')}</div>`}
     <b>${t('stake')}</b>${stakeChips(f.stake, 'findStake')}<p class="note">${f.stake ? t('pot', num(f.stake * f.cap)) : `${t('myCoins')}: ${num(G.me.coins)}`}</p>${btn('searchFor', ic('globe') + t('find'), 'red big')}`); G.modal = 'size'; },
   findCap(d) { G.find.cap = +d.v; mem.set('find', G.find); A.search(); }, findStake(d) { G.find.stake = +d.v; mem.set('find', G.find); A.search(); },
-  async searchFor() { closeModal(); await go('search', G.find); }, async searchSolo() { if (await go('leave')) open('solo'); },
+  async searchFor() { closeModal(); await go('search', { ...G.find, game: G.findGame }); }, async searchSolo() { if (await go('leave')) open('solo'); },
   joinCode: d => enter(d.v), start: () => go('start'), kick: d => go('kick', { seat: +d.v }), addBot: () => { modal(`${shut()}<h2>${t('level')}</h2><div class="col">${['easy', 'medium', 'hard'].map((l, i) => btn('addBotGo', t(l), ['green', 'gold', 'red'][i] + ' big', `data-v="${l}"`)).join('')}</div>`); },
   addBotGo(d) { closeModal(); go('bot', { level: d.v }); },
   swap(d) { const n = G.room.cap, a = +d.v; go('swap', { a, b: (a + 1) % n }); },
@@ -360,7 +391,7 @@ const A = {
   async recordEnd() { clearTimeout(G.recTimer); const what = G.recording; if (!what) return; G.recording = null; const sound = await S.stopRecording(); render(); if (!sound) return toast(t('tooQuiet'), true); if (await go('record', { what, d: sound })) { toast(t('saved')); setTimeout(() => A.hearIt({ v: what }), 250); } },
   throwIt(d) { closeModal(); go('throw', { to: +d.v, what: d.k }); },
   leave() { const g = G.room?.g; if (g && g.phase !== 'over' && G.room.state === 'play') modal(`<h2>${t('leaveGame')}</h2><p>${G.room.pot ? t('leaveStake', num(G.room.stake)) : t('leaveAsk')}</p><div class="duo">${btn('leaveNow', t('leaveGame'), 'red')}${btn('closeModal', t('cancel'), 'green')}</div>`); else A.leaveNow(); },
-  leaveNow() { closeModal(); go('leave'); }, async again() { const r = G.room; if (!r?.match) return go('again'); const { cap, stake } = r; closeModal(); if (await go('leave')) go('search', { cap, stake }); },
+  leaveNow() { closeModal(); go('leave'); }, async again() { const r = G.room; if (!r?.match) return go('again'); const { cap, stake, game } = r; closeModal(); if (await go('leave')) go('search', { cap, stake, game }); },
   stake: d => go('stake', { stake: +d.v }), agree: () => go('agree'), next: () => go('next'),
   tile(d, el) { const { g, you } = G.room; if (g.phase !== 'play') return; if (g.turn !== you) return toast(errText('turn'), true); const m = g.legal.filter(x => x.t === d.t); if (!m.length) { el.classList.add('shake'); return toast(errText('illegal'), true); }
     if (G.sel === d.t && m.length === 1) return A.drop({ s: m[0].s }); G.sel = G.sel === d.t ? null : d.t; drawHand(); drawChain(); },

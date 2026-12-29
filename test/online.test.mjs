@@ -227,6 +227,14 @@ try {
   ok('online play for 2 or for 4, never mixed');
   ok('online play: searching players are paired and started by themselves, and never left waiting apart');
 
+  // ---- dama
+  { const turns = async (x, y) => { let n = 0; for (;;) { const g = await until(() => x.room.g.seq === y.room.g.seq && x.room.g, 'dama in step'); if (g.phase === 'over') return n; const who = g.turn === x.room.you ? x : y, other = who === x ? y : x; assert.equal(other.room.g.legal.length, 0); assert.equal(x.room.g.board, y.room.g.board);
+      const ms = who.room.g.legal, seq = g.seq; if (n === 0) { await other.no('dama', { path: ms[0].path }, 'turn'); await who.no('dama', { path: [0, 63] }, 'illegal'); await who.no('play', { tile: '00' }, 'phase'); } await who.do('dama', { path: ms[Math.random() * ms.length | 0].path }); await until(() => x.room.g.seq > seq && y.room.g.seq > seq, 'dama move'); n++; } };
+    await a.do('search', { cap: 2, game: 'dama', stake: 50 }); await b.do('search', { cap: 2, stake: 50 }); await sleep(200); assert.equal(a.room.seats.filter(Boolean).length, 1, 'dama and domino are kept apart'); await b.do('leave'); await b.do('search', { cap: 4, game: 'dama', stake: 50 });
+    await until(() => a.room.g && b.room.g, 'dama started', 8000); assert.equal(a.room.g.k, 'dama'); const n = await turns(a, b); assert.equal(a.room.pay + b.room.pay, 0); await a.do('leave'); await b.do('leave');
+    const r = await a.do('create', { game: 'dama', cap: 4, opts: { timer: 0 } }); assert.equal(a.room.cap, 2); await a.no('bot', {}, 'nobots'); await a.no('cap', { cap: 4 }, 'bad'); await b.do('join', { code: r.code }); await a.do('start'); await until(() => b.room.g, 'dama with a friend'); await b.do('leave'); await until(() => a.room.g.phase === 'over', 'dama won'); assert.equal(a.room.g.result.kind, 'left'); assert.equal((await a.do('history'))[0].mode, 'dama'); await a.do('leave');
+    ok(`dama: matched, played to the end (${n} moves), wrong moves refused, with a friend, won when the other leaves`); }
+
   // ---- playing for coins
   { const purse = async p => (await (await fetch(BASE + '/api/me', { headers: { cookie: p.cookie } })).json()), all = async () => (await Promise.all([a, b, c, e].map(purse))).map(x => x.coins);
     let was = await all(); await d.no('search', { cap: 2, stake: 1000 }, 'coins');

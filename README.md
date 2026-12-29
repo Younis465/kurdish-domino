@@ -49,6 +49,7 @@ Accounts, scores and matches in progress are kept. Never delete the `migrations`
 | Colours and layout | `public/css/app.css` |
 | Characters, carpets, tiles, tea house | `public/js/art.js` |
 | Rules and scoring | `src/engine.js` |
+| Dama: rules · board | `src/dama.js` · `public/js/damaboard.js` |
 | Computer opponents | `src/bot.js` |
 | Accounts, rooms, friends, rankings | `src/hub.js` |
 | Coins: prices, stakes, rewards, daily gift | `public/js/prices.js` |
