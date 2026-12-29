@@ -247,7 +247,7 @@ function drawResult() {
   G.modal = 'result';
 }
 function confetti() { const c = document.createElement('div'); c.className = 'confetti'; c.innerHTML = Array.from({ length: 70 }, (_, i) => `<i style="left:${Math.random() * 100}%;animation-delay:${Math.random() * .9}s;animation-duration:${2 + Math.random() * 1.600}s;background:${['#f0b02e', '#e0333f', '#29a36a', '#fff5e1', '#2f8de0'][i % 5]}"></i>`).join(''); document.body.append(c); setTimeout(() => c.remove(), 4800); }
-function paintRug() { const c = $('#rug'); if (!c) return; const b = c.parentElement.getBoundingClientRect(); weave(c, b.width, b.height, RUGS.find(x => x.id === G.rug) || RUGS[0], b.width < 600 ? 1.2 : b.height < 320 ? 1.3 : 2); }
+function paintRug() { const c = $('#rug'); if (!c) return; c.parentElement.dataset.rug = G.rug; const b = c.parentElement.getBoundingClientRect(); weave(c, b.width, b.height, RUGS.find(x => x.id === G.rug) || RUGS[0], b.width < 600 ? 1.2 : b.height < 320 ? 1.3 : 2); }
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if ($('.game')) { paintRug(); G.half = null; drawChain(); } }, 120); });
 
 // speech bubbles over the players

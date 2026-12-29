@@ -96,11 +96,80 @@ export const back = `<svg viewBox="0 0 100 200" aria-hidden="true"><rect x="2" y
 // ---------- carpets, woven knot by knot
 export const RUGS = [
   { id: 'erbil', need: 0, c: ['#7c1522', '#2a0a10', '#fbe7c0', '#f0b02e', '#1b5f63', '#a3212e', '#861927'] },
+  // three traditional tables, free for everyone
+  { id: 'jaf', need: 0, paint: kilim }, { id: 'mis', need: 0, paint: copper }, { id: 'gwez', need: 0, paint: walnut },
   { id: 'zagros', need: 3, c: ['#17454f', '#0b2329', '#fbe7c0', '#e7785e', '#8e1a28', '#f0b02e', '#1b4e59'] },
   { id: 'halgurd', need: 10, c: ['#28573a', '#10291a', '#fff0cf', '#f0b02e', '#a3212e', '#1b5f63', '#2d6142'] },
   { id: 'newroz', need: 25, c: ['#3b1a45', '#1c0a22', '#fde7bd', '#ff9a3c', '#0f7f8a', '#c02a3b', '#43204e'] },
 ];
+function surface(canvas, w, h) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1); canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  const g = canvas.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); return g;
+}
+const speck = (x, y) => (((x * 73856093) ^ (y * 19349663)) >>> 0) % 97 / 97; // the same "random" marks every time
+const poly = (g, pts) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
+const star = (x, y, R, r, n) => Array.from({ length: n * 2 }, (_, i) => { const a = i * Math.PI / n - Math.PI / 2, q = i % 2 ? r : R; return [x + Math.cos(a) * q, y + Math.sin(a) * q]; });
+// Evenly spaced places along the four sides of a border, corners first
+function along(w, h, m, step) {
+  const out = [], nx = Math.max(2, Math.round((w - 2 * m) / step)), ny = Math.max(2, Math.round((h - 2 * m) / step));
+  for (let i = 0; i <= nx; i++) for (const y of [m, h - m]) out.push([m + (w - 2 * m) * i / nx, y, i === 0 || i === nx, 0]);
+  for (let i = 1; i < ny; i++) for (const x of [m, w - m]) out.push([x, m + (h - 2 * m) * i / ny, false, 1]);
+  return out;
+}
+// Jaf kilim: latch-hook diamonds on indigo, with a saw-tooth border
+function kilim(canvas, w, h, k) {
+  const g = surface(canvas, w, h), X = Math.max(60, Math.round(w / k)), Y = Math.max(50, Math.round(h / k)); g.scale(w / X, h / Y);
+  const ink = '#0d1530', cream = '#f7e3bb', red = '#b3262e', gold = '#eda52f', teal = '#1f7a74', field = '#1c2a57', B = 20, P = 30, Q = 26;
+  const cx = (X - 1) / 2, cy = (Y - 1) / 2, mod = (a, n) => ((a % n) + n) % n;
+  for (let y = 0; y < Y; y++) for (let x = 0; x < X; x++) {
+    const ex = Math.min(x, X - 1 - x), ey = Math.min(y, Y - 1 - y), d = Math.min(ex, ey), u = Math.floor(ey <= ex ? Math.abs(x - cx) : Math.abs(y - cy));
+    let c;
+    if (d < 2) c = ink; else if (d < 9) { const t = Math.abs(mod(u, 14) - 7); c = t > d - 2 ? (Math.floor(u / 14) % 2 ? teal : red) : cream; if (t === d - 2) c = ink; }
+    else if (d === 9 || d === 17) c = ink; else if (d === 10 || d === 16) c = gold;
+    else if (d < 16) c = Math.floor((u + d) / 4) % 3 === 0 ? cream : Math.floor((u + d) / 4) % 3 === 1 ? red : ink;
+    else if (d < B) c = red;
+    else { // quiet pattern, so the tiles stay easy to read
+      const row = Math.floor((y - cy + Q / 2) / Q), a = Math.floor(Math.abs(mod(x - cx + (row % 2 ? P / 2 : 0) + P / 2, P) - P / 2)), b = Math.floor(Math.abs(mod(y - cy + Q / 2, Q) - Q / 2)), m = a + b;
+      c = field; if (m === 10 || m === 11) c = '#2b3d78'; if (m === 12 && a % 3 === 0) c = '#2b3d78'; if (m < 7 && m > 3) c = '#6d2140'; if (m === 3) c = '#94702f'; if (m < 2) c = '#94702f';
+    }
+    g.fillStyle = c; g.fillRect(x, y, 1.03, 1.03);
+    g.fillStyle = `rgba(0,0,0,${speck(x, y) * .13})`; g.fillRect(x, y, 1.03, 1.03); g.fillStyle = 'rgba(0,0,0,.13)'; g.fillRect(x, y + .72, 1.03, .3);
+  }
+}
+// Copper tray, hammered and engraved by hand
+function copper(canvas, w, h, k) {
+  const g = surface(canvas, w, h), b = 20 * k, cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - b * 1.25;
+  let f = g.createRadialGradient(cx, cy * .7, 0, cx, cy, Math.hypot(cx, cy)); f.addColorStop(0, '#a3532b'); f.addColorStop(.6, '#7f3a1c'); f.addColorStop(1, '#55220f'); g.fillStyle = f; g.fillRect(0, 0, w, h);
+  for (let y = 0, j = 0; y < h; y += 7, j++) for (let x = 0, i = 0; x < w; x += 7, i++) { const s = speck(i + 3, j + 5); g.fillStyle = s > .5 ? `rgba(255,205,150,${(s - .5) * .16})` : `rgba(40,10,0,${(.5 - s) * .22})`; g.beginPath(); g.arc(x + s * 4, y + (1 - s) * 4, 3.4, 0, 7); g.fill(); }
+  const cut = (draw, wide = 1) => { g.lineWidth = wide; g.strokeStyle = 'rgba(38,10,2,.6)'; draw(); g.stroke(); g.save(); g.translate(0, 1); g.strokeStyle = 'rgba(255,200,140,.32)'; draw(); g.stroke(); g.restore(); }; // a groove: shadow with light below
+  for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8; cut(() => { g.beginPath(); g.ellipse(cx + Math.cos(a) * R * .52, cy + Math.sin(a) * R * .52, R * .27, R * .085, a, 0, 7); }); }
+  for (const r of [.16, .22, .84, .9]) cut(() => { g.beginPath(); g.arc(cx, cy, R * r, 0, 7); });
+  cut(() => poly(g, star(cx, cy, R * .15, R * .07, 8)));
+  for (let i = 0; i < 32; i++) { const a = i * Math.PI / 16; cut(() => { g.beginPath(); g.arc(cx + Math.cos(a) * R * .96, cy + Math.sin(a) * R * .96, R * .055, 0, 7); }); }
+  f = g.createLinearGradient(0, 0, w, h); f.addColorStop(0, '#e59a5f'); f.addColorStop(.3, '#a8562a'); f.addColorStop(.55, '#dc8c50'); f.addColorStop(1, '#8a411d');
+  g.fillStyle = f; g.beginPath(); g.rect(0, 0, w, h); g.rect(b, b, w - 2 * b, h - 2 * b); g.fill('evenodd');
+  for (const [x, y, corner] of along(w, h, b / 2, b * .92)) { const r = b * (corner ? .36 : .3);
+    g.fillStyle = corner ? '#1d6a68' : '#5b2410'; poly(g, star(x, y, r, r * .55, corner ? 8 : 6)); g.fill(); g.lineWidth = Math.max(.7, k * .6); g.strokeStyle = '#ffdca6'; g.stroke(); g.fillStyle = '#ffdca6'; g.beginPath(); g.arc(x, y, r * .22, 0, 7); g.fill(); }
+  g.lineWidth = Math.max(1, k); for (const [m, c] of [[k, '#4a1b0a'], [b - k, '#4a1b0a'], [b + k, '#f3b67c']]) { g.strokeStyle = c; g.strokeRect(m, m, w - 2 * m, h - 2 * m); }
+}
+// Carved walnut with mother-of-pearl and turquoise set into it
+function walnut(canvas, w, h, k) {
+  const g = surface(canvas, w, h), b = 20 * k, cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - b * 1.4;
+  let f = g.createLinearGradient(0, 0, 0, h); f.addColorStop(0, '#5a3219'); f.addColorStop(.5, '#4a2813'); f.addColorStop(1, '#3a1e0d'); g.fillStyle = f; g.fillRect(0, 0, w, h);
+  for (let y = 0, j = 0; y < h; y += 2.5, j++) { const s = speck(j, 7), p = speck(j, 31) * 6; g.strokeStyle = s > .5 ? `rgba(20,7,0,${.1 + s * .2})` : `rgba(210,140,80,${.04 + s * .14})`; g.lineWidth = .6 + s * 1.4; g.beginPath(); for (let x = 0; x <= w + 12; x += 12) g.lineTo(x, y + Math.sin(x / 95 + p * .3 + y / 60) * 5 + Math.sin(x / 31 + p) * .8); g.stroke(); }
+  const pearl = 'rgba(243,228,196,.5)', turq = 'rgba(52,160,150,.42)';
+  g.lineWidth = Math.max(1, k * .8); g.strokeStyle = pearl;
+  for (const q of [0, Math.PI / 4]) { g.save(); g.translate(cx, cy); g.rotate(q); const s = R * .62; g.strokeRect(-s, -s, 2 * s, 2 * s); g.strokeStyle = turq; g.strokeRect(-s * .9, -s * .9, 1.8 * s, 1.8 * s); g.strokeStyle = pearl; g.restore(); }
+  poly(g, star(cx, cy, R * .42, R * .22, 8)); g.fillStyle = 'rgba(20,7,0,.4)'; g.fill(); g.stroke(); poly(g, star(cx, cy, R * .2, R * .1, 8)); g.fillStyle = turq; g.fill(); g.stroke();
+  for (const [sx, sy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) for (const r of [1.1, 1.5, 1.9]) { const x = sx ? w - b : b, y = sy ? h - b : b, a = sx ? (sy ? Math.PI : Math.PI / 2) : sy ? -Math.PI / 2 : 0; g.strokeStyle = r === 1.5 ? turq : pearl; g.beginPath(); g.arc(x, y, b * r, a, a + Math.PI / 2); g.stroke(); }
+  g.fillStyle = '#26110a'; g.beginPath(); g.rect(0, 0, w, h); g.rect(b, b, w - 2 * b, h - 2 * b); g.fill('evenodd');
+  for (const [x, y, corner, side] of along(w, h, b / 2, b * 1.05)) { const r = b * (corner ? .4 : .33);
+    if (!corner) { g.fillStyle = '#b3262e'; const o = b * .52, [dx, dy] = side ? [0, o] : [o, 0], q = b * .13; poly(g, [[x + dx - q, y + dy], [x + dx, y + dy - q], [x + dx + q, y + dy], [x + dx, y + dy + q]]); g.fill(); }
+    g.fillStyle = '#f3e4c4'; poly(g, star(x, y, r, r * .6, 8)); g.fill(); g.fillStyle = corner ? '#c98a2b' : '#1f7f79'; poly(g, star(x, y, r * .62, r * .36, 8)); g.fill(); }
+  g.lineWidth = Math.max(1, k); for (const [m, c] of [[k, '#d9a659'], [b - k * 1.2, '#d9a659'], [b + k, '#1a0a04']]) { g.strokeStyle = c; g.strokeRect(m, m, w - 2 * m, h - 2 * m); }
+}
 export function weave(canvas, w, h, rug = RUGS[0], k = 3) {
+  if (rug.paint) return rug.paint(canvas, w, h, k);
   const dpr = Math.min(2, window.devicePixelRatio || 1), X = Math.max(40, Math.round(w / k)), Y = Math.max(40, Math.round(h / k));
   canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
   const g = canvas.getContext('2d'); g.scale(canvas.width / X, canvas.height / Y);
