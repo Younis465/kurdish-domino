@@ -61,7 +61,7 @@ const SCREENS = {
       ${G.wantRoom ? `<p class="callout">${t('invitedTo', code(G.wantRoom))}</p>` : `<p>${t('tagline')}</p>`}
       ${G.google && !IN_APP && m !== 'reset' ? `<a class="btn plain big" href="/api/google${G.wantRoom ? '?room=' + G.wantRoom : ''}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12h-8M20 12a8 8 0 11-2.500-5.800"/></svg>${t('google')}</a><small class="note">${t('orName')}</small>` : ''}
       ${m === 'reset' ? '' : `<div class="tabs">${['signup', 'signin'].map(x => `<button type="button" data-act="authTab" data-v="${x}" aria-pressed="${m === x}">${t(x)}</button>`).join('')}</div>`}
-      <label>${t('name')}<input id="f-name" name="username" autocomplete="username" maxlength="16" required value="${esc(G.fName || '')}"></label>
+      <label>${t(m === 'signin' && G.mail ? 'nameOrMail' : 'name')}<input id="f-name" name="username" autocomplete="username" maxlength="${m === 'signin' ? 60 : 16}" required value="${esc(G.fName || '')}"></label>
       ${m === 'reset' ? `<label>${t('recCode')}<input id="f-code" inputmode="numeric" autocomplete="off" dir="ltr" required></label>` : ''}
       <label>${m === 'reset' ? t('newPass') : t('pass')}<input id="f-pass" type="password" name="password" autocomplete="${m === 'signin' ? 'current-password' : 'new-password'}" minlength="6" maxlength="100" required>${m === 'signin' ? '' : `<small>${t('passHint')}</small>`}</label>
       ${mail ? `<label>${t('mail')}<input id="f-mail" type="email" name="email" autocomplete="email" dir="ltr" placeholder="name@gmail.com" required value="${esc(G.fMail || '')}"></label>` : ''}
@@ -69,6 +69,11 @@ const SCREENS = {
       <button class="btn gold big">${m === 'reset' ? t('resetGo') : mail ? t('sendCode') : t(m)}</button>
       <button type="button" class="link" data-act="authTab" data-v="${m === 'reset' ? 'signin' : 'reset'}">${m === 'reset' ? t('back') : t('forgot')}</button>
       <div class="langs">${LANGS.map(([k], i) => `<button type="button" data-act="lang" data-v="${k}" aria-pressed="${getLang() === k}">${LANG_NAMES[getLang()][i]}</button>`).join('')}</div></form></main>`;
+  },
+  link() { // an older account adds its Gmail
+    return `<main class="auth"><div class="hero">${teahouse()}</div><form class="card" data-form="link"><h1 class="logo">${t('title')}</h1><h2>${t('linkT')}</h2><p>${G.linkTo ? t('codeSent', `<b dir="ltr">${esc(G.linkTo)}</b>`) : t('linkWhy')}</p>
+      ${G.linkTo ? `<label>${t('mailCode')}<input id="l-code" class="codein" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>` : `<label>${t('mail')}<input id="l-mail" type="email" name="email" autocomplete="email" dir="ltr" placeholder="name@gmail.com" required value="${esc(G.fMail || '')}"></label>`}
+      <button class="btn gold big">${t(G.linkTo ? 'confirm' : 'sendCode')}</button>${G.linkTo ? `<button type="button" class="link" data-act="linkBack">${t('otherMail')}</button>` : ''}${G.me.mustMail ? `<button type="button" class="link" data-act="signout">${t('signout')}</button>` : `<button type="button" class="link" data-act="home">${t('back')}</button>`}</form></main>`;
   },
   menu() {
     const m = G.me, l = level(m.points), a = 40 * (l - 1) ** 2, b = 40 * l ** 2;
@@ -129,7 +134,7 @@ const SCREENS = {
       ${field(t('track'), chips('track', [['yt', t(S.snd.yt ? 'tr_yt' : 'tr_zak')], ['own', t('tr_own')], ['game', t('tr_game')]], s.track, 'track') + '<input type="file" id="song" accept="audio/*" class="hide">', s.track === 'yt' ? t('ytNote') : '')}
       ${field(t('sounds'), chips('sfx', [[true, t('on')], [false, t('off')]], s.sfx, 'snd') + vol('svol', s.svol))}
       ${field(t('rug'), btn('open', `${coin} ${t('tables')}`, 'gold big', 'data-v="tables"'))}</div>
-      <div class="duo">${IN_APP || matchMedia('(display-mode: standalone)').matches ? '' : btn('install', t('install'), 'blue')}${G.me.admin ? btn('open', t('voices'), 'green', 'data-v="voices"') + btn('open', t('admin'), 'blue', 'data-v="admin"') : ''}${btn('signout', t('signout'), 'red')}</div>`);
+      <div class="duo">${IN_APP || matchMedia('(display-mode: standalone)').matches ? '' : btn('install', t('install'), 'blue')}${G.me.noMail ? btn('open', 'Gmail', 'gold', 'data-v="link"') : ''}${G.me.admin ? btn('open', t('voices'), 'green', 'data-v="voices"') + btn('open', t('admin'), 'blue', 'data-v="admin"') : ''}${btn('signout', t('signout'), 'red')}</div>`);
   },
   admin() {
     ask('reports').then(r => { const el = $('#rl'); if (!el || !r.ok) return;
@@ -300,6 +305,7 @@ function drawLines() { const l = $('#lines'); if (l) { l.innerHTML = linesHtml()
 function render() {
   if (!G.me) { app.innerHTML = SCREENS.auth(); return; }
   const r = G.room;
+  if (!r && G.me.mustMail) G.screen = 'link';
   if (r?.state === 'play') return drawGame();
   if (r) { app.innerHTML = lobby(); return; }
   const y = $('.body')?.scrollTop, same = app.dataset.s === G.screen; app.dataset.s = G.screen;
@@ -325,7 +331,7 @@ async function enter(c) { if (G.room) { if (G.room.code === c) return softClose(
 function softClose() { if (G.modal !== 'rec') closeModal(); } // the recovery code stays until the player has saved it
 const A = {
   home() { G.screen = G.screen === 'edit' ? 'profile' : ['admin', 'voices'].includes(G.screen) ? 'settings' : 'menu'; render(); }, open: d => open(d.v), closeModal,
-  otherMail() { G.sentTo = null; render(); keepAuth(true); }, authTab(d) { keepAuth(); G.auth = d.v; render(); }, pick(d) { G.eName = $('#e-name')?.value ?? G.eName; keepAuth(); G.draft.k = d.v; render(); keepAuth(true); }, look(d) { G.eName = $('#e-name')?.value ?? G.eName; keepAuth(); G.draft[d.k] = d.k === 'g' ? d.v : +d.v; render(); keepAuth(true); },
+  linkBack() { G.linkTo = null; render(); }, otherMail() { G.sentTo = null; render(); keepAuth(true); }, authTab(d) { keepAuth(); G.auth = d.v; render(); }, pick(d) { G.eName = $('#e-name')?.value ?? G.eName; keepAuth(); G.draft.k = d.v; render(); keepAuth(true); }, look(d) { G.eName = $('#e-name')?.value ?? G.eName; keepAuth(); G.draft[d.k] = d.k === 'g' ? d.v : +d.v; render(); keepAuth(true); },
   lang(d) { keepAuth(); setLang(d.v); mem.set('lang', d.v); render(); },
   opt(d) { const v = val(d.v); if (G.room) return go('opts', { opts: { [d.k]: v } }); G.opts[d.k] = v; mem.set('opts', G.opts); render(); },
   cap0(d) { G.cap = +d.v; render(); }, cap: d => go('cap', { cap: +d.v }), solo0(d) { G.solo[d.k] = val(d.v); mem.set('solo', G.solo); render(); }, span(d) { G.span = d.v; render(); },
@@ -427,6 +433,12 @@ document.addEventListener('submit', async e => {
   if (k === 'chat') { const i = $('#c-text'), text = i.value.trim(); if (text && await go('chat', { text })) i.value = ''; return; }
   b.disabled = true;
   try {
+    if (k === 'link') {
+      const code = $('#l-code')?.value; if (!G.linkTo) G.fMail = $('#l-mail').value;
+      const r = await api('link', { mail: G.fMail, code }); if (r.err) return toast(errText(r.err), true);
+      if (r.sent) { G.linkTo = G.fMail; return render(); }
+      G.linkTo = null; G.me = r.me; G.screen = 'menu'; render(); toast(t('linkOk')); connect(); return;
+    }
     if (k === 'auth') {
       const mail = G.auth === 'signup' && G.mail, stepTwo = mail && G.sentTo; if (!stepTwo) keepAuth();
       const body = { name: stepTwo ? G.fName : $('#f-name').value, pass: stepTwo ? keptPass : $('#f-pass').value, code: $('#f-code')?.value, avatar: G.draft, mail: mail ? G.fMail : undefined }; G.fName = body.name;
@@ -446,6 +458,7 @@ document.addEventListener('submit', async e => {
 // ---------- what the server tells us
 V.setMute(id => G.muted.has(id));
 listen({
+  mustmail() { api('me').then(m => { if (m?.uid) { G.me = m; G.room = null; render(); } }); },
   state(ok) { const n = $('#net'); if (ok) { if (!n.hidden) toast(t('backOn')); n.hidden = true; } else { n.hidden = false; n.textContent = t('lost_'); } },
   hello(m) { S.setVoices(m.voices); G.me = m.me; G.notes = m.notes; G.skew = m.now - Date.now(); if (G.wantRoom) { const c = G.wantRoom; G.wantRoom = null; history.replaceState({}, '', '/'); setTimeout(() => enter(c), 50); } if (!G.room && !['edit', 'join', 'friends'].includes(G.screen)) render(); if (V.inVoice()) ask('voice', { on: true });
     if (m.gift) { S.sfx('win'); if (G.room || layer.innerHTML) toast(`${t('giftT')}: ${t('gotCoins', num(m.gift))}`); else { modal(`<h2>${t('giftT')}</h2><p class="won">${coin}${t('gotCoins', num(m.gift))}</p><p>${t('giftText', num(m.gift))}</p>${btn('closeModal', t('giftOk'), 'gold big')}`); G.modal = 'gift'; } } },

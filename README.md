@@ -30,7 +30,7 @@ Players can always register with a name and password. The Google button appears 
 
 ## Let new accounts be confirmed by Gmail
 
-Once this is on, a new account needs a 6-digit code sent to the player's Gmail address. Existing accounts keep working.
+Once this is on, a new account needs a 6-digit code sent to the player's Gmail address. Older accounts are asked to add theirs, and must do so once the first code has really been delivered (so a wrong password here cannot lock everyone out).
 
 1. Use a Gmail account made just for the game, because players see its address. Turn on 2-Step Verification for it.
 2. Open myaccount.google.com/apppasswords and create an app password.

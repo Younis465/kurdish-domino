@@ -111,6 +111,7 @@ export class Hub extends DurableObject {
       const raw = await req.text();
       if (raw.length > 4000) throw 'big';
       const b = JSON.parse(raw || '{}');
+      if (p === '/api/link') return await this.link(req, b, ip);
       if (p === '/api/code') return await this.mailCode(b, ip);
       if (p === '/api/register') return await this.register(b, ip, url);
       if (p === '/api/login') return await this.login(b, ip, url);
@@ -153,13 +154,30 @@ export class Hub extends DurableObject {
     if (!name || !nameKey(name)) throw 'name';
     if (this.one('SELECT 1 x FROM users WHERE key=?', nameKey(name))) throw 'taken';
     this.password(b.pass);
+    return this.mailTo(mail, ip);
+  }
+  async mailTo(mail, ip) {
     if (this.limited('cd' + ip, 15, 60 * MIN) || this.limited('cm' + mail, 4, 60 * MIN) || this.limited('cd*', 300, DAY)) throw 'slow';
     if (this.one('SELECT 1 x FROM users WHERE mail=?', mail)) throw 'mailused';
     const code = Array.from({ length: 6 }, () => E.secureRandom(10)).join('');
     this.sql.exec('DELETE FROM codes WHERE exp<?', Date.now());
     this.sql.exec('INSERT OR REPLACE INTO codes VALUES(?,?,?,0)', mail, await sha(mail + code), Date.now() + 10 * MIN);
     try { await sendCode(this.env, mail, code); } catch (e) { console.error('mail', e.message); throw 'mailfail'; }
+    if (!this.mailWorks()) this.sql.exec("INSERT INTO done VALUES('mailworks')");
     return Response.json({ sent: true });
+  }
+  mailWorks() { return !!this.one("SELECT 1 x FROM done WHERE what='mailworks'"); }
+  // Accounts from before Gmail: asked to add an address, and once a code has really been delivered to someone, required to.
+  async link(req, b, ip) {
+    const u = await this.session(req), mail = gmailKey(b.mail);
+    if (!u || !mailOn(this.env)) throw 'bad';
+    if (u.mail) return Response.json({ me: this.me(u) });
+    if (!mail) throw 'mail';
+    if (!b.code) return this.mailTo(mail, ip);
+    await this.checkCode(mail, b.code);
+    if (this.one('SELECT 1 x FROM users WHERE mail=?', mail)) throw 'mailused';
+    this.sql.exec('UPDATE users SET mail=? WHERE id=?', mail, u.id); this.sql.exec('DELETE FROM codes WHERE mail=?', mail);
+    return Response.json({ me: this.me(this.user(u.id)) });
   }
   async checkCode(mail, code) {
     const c = this.one('SELECT * FROM codes WHERE mail=? AND exp>?', mail, Date.now());
@@ -186,9 +204,9 @@ export class Hub extends DurableObject {
     return this.startSession(this.user(id), url, { recovery: code });
   }
   async login(b, ip, url) {
-    const key = nameKey(cleanName(b.name) || '');
+    const key = gmailKey(b.name) || nameKey(cleanName(b.name) || '');
     if (this.limited('in' + ip + key, 10, 10 * MIN) || this.limited('in' + key, 50, 60 * MIN)) throw 'slow';
-    const u = this.one('SELECT * FROM users WHERE key=?', key);
+    const byMail = gmailKey(b.name), u = byMail ? this.one('SELECT * FROM users WHERE mail=?', byMail) : this.one('SELECT * FROM users WHERE key=?', key);
     const h = await hashPassword(String(b.pass || '').slice(0, 100), u?.salt || 'x'); // same work either way
     if (!u || !same(h, u.pass)) throw 'login';
     if (u.banned) throw 'banned';
@@ -261,7 +279,8 @@ export class Hub extends DurableObject {
       headers: { 'content-type': type, 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" },
     });
   }
-  me(u) { return { ...this.pub(u), admin: !!u.admin, pid: u.pid, coins: u.coins, giftAt: Math.max(u.gift, u.created) + GIFT_EVERY, owned: u.owned ? u.owned.split(',') : [], ...this.one('SELECT COALESCE(SUM(win),0) wins, COALESCE(SUM(points),0) points FROM results WHERE uid=?', u.id) }; }
+  mailState(u) { const noMail = mailOn(this.env) && !u.mail && !u.google; return { noMail, mustMail: noMail && this.mailWorks() }; }
+  me(u) { return { ...this.pub(u), admin: !!u.admin, ...this.mailState(u), pid: u.pid, coins: u.coins, giftAt: Math.max(u.gift, u.created) + GIFT_EVERY, owned: u.owned ? u.owned.split(',') : [], ...this.one('SELECT COALESCE(SUM(win),0) wins, COALESCE(SUM(points),0) points FROM results WHERE uid=?', u.id) }; }
 
   // ---------- live connection
   async openSocket(req) {
@@ -269,6 +288,7 @@ export class Hub extends DurableObject {
     const u = await this.session(req);
     const [client, server] = Object.values(new WebSocketPair());
     if (!u) { server.accept(); server.close(4001, 'signed out'); return new Response(null, { status: 101, webSocket: client }); }
+    if (this.mailState(u).mustMail && !this.at.has(u.id)) { server.accept(); server.close(4003, 'gmail'); return new Response(null, { status: 101, webSocket: client }); } // a match under way may be finished first
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({ uid: u.id });
     const was = this.online(u.id);
