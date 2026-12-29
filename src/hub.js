@@ -47,6 +47,8 @@ export class Hub extends DurableObject {
       CREATE TABLE IF NOT EXISTS done(what TEXT PRIMARY KEY);`);
     for (const { id } of this.all('SELECT id FROM users WHERE pid IS NULL')) this.number(id);
     if (!this.one("SELECT 1 x FROM done WHERE what='bonus1500'")) ctx.storage.transactionSync(() => { this.sql.exec('UPDATE users SET coins=coins+1500'); this.sql.exec("INSERT INTO done VALUES('bonus1500')"); }); // a present to everyone who was here by then, once
+    // coins given by the site's owner to one account: [name of the gift, account ID, coins]; each is given once
+    for (const [what, pid, n] of [['gift-1', 9113412, 10000]]) if (!this.one('SELECT 1 x FROM done WHERE what=?', what) && this.one('SELECT 1 x FROM users WHERE pid=?', pid)) ctx.storage.transactionSync(() => { this.sql.exec('UPDATE users SET coins=coins+? WHERE pid=?', n, pid); this.sql.exec('INSERT INTO done VALUES(?)', what); });
     this.conns = new Map(); // uid -> Set of sockets
     this.rooms = new Map(); // code -> room
     this.at = new Map();    // uid -> code of the room they sit in
