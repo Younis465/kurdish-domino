@@ -191,7 +191,7 @@ function drawGame() {
   $('#score').innerHTML = `<span class="rd">${t('round', num(g.round))}${g.target ? ` · ${num(g.target)}` : ''}</span>${g.scores.map((v, i) => `<span class="sc ${sideOf(g, r.you) === i ? 'me' : ''} tm${i}"><i>${g.teams ? t('team', num(i + 1)) : nameOf(i)}</i><b>${num(v)}</b></span>`).join('')}`;
   $('#vb').innerHTML = ic(V.inVoice() ? 'mic' : 'micoff'); $('#vb').classList.toggle('live', V.inVoice());
   chatBadge();
-  $('#pile').innerHTML = g.mode === 'block' || !g.stock ? '' : `<button data-act="take" class="${g.canDraw ? 'can' : ''}" ${g.canDraw ? '' : 'disabled'} aria-label="${t('take')}">${back}<b>${num(g.stock)}</b></button>`;
+  $('#pile').innerHTML = g.mode === 'block' || !g.stock ? '' : `<button class="${g.canDraw ? 'can' : ''}" disabled aria-label="${t('pile')}">${back}<b>${num(g.stock)}</b></button>`;
   drawHand(); drawChain(fresh && !first ? ev : null); drawResult(); G.seq = g.seq;
 }
 function drawHand() {
@@ -201,7 +201,7 @@ function drawHand() {
   let s = '', a = '';
   if (g.phase === 'play') {
     if (!mine) s = t('turnOf', esc(G.room.seats[g.turn].name));
-    else if (g.canDraw) { s = t('noMoveTake'); a = btn('take', t('take'), 'gold sm'); }
+    else if (g.canDraw) s = t('noMoveTake');
     else if (g.mustPass) s = t('noMove'); else if (G.sel) s = t('where'); else s = g.must ? t('mustOpen') : `${t('yourTurn')} — ${t('choose')}`;
   }
   $('#say').className = mine ? 'on' : ''; $('#say').innerHTML = `<span>${s}</span>${a}`;
@@ -210,7 +210,7 @@ function drawChain(ev) {
   const el = $('#chain'), { g } = G.room, W = el.clientWidth, H = el.clientHeight;
   const place = (d, x, y, rot, k) => { d.style.width = k + 'px'; d.style.height = 2 * k + 'px'; d.style.setProperty('--r', rot + 'deg'); d.style.transform = `translate(${W / 2 + x * k - k / 2}px,${H / 2 + y * k - k}px) rotate(${rot}deg)`; };
   el.querySelectorAll('.ghost').forEach(x => x.remove());
-  const max = Math.min(52, W / 8);
+  const max = Math.min(66, W / 7.5);
   if (!g.chain.length) { if (G.sel) { const d = document.createElement('button'); d.className = 'ghost'; d.dataset.act = 'drop'; d.dataset.s = 'R'; d.setAttribute('aria-label', t('where')); el.append(d); place(d, 0, 0, G.sel[0] === G.sel[1] ? 0 : -90, max); } return; }
   const L = fit(g.chain, g.origin, W, H, max, G.half); G.half = L.h;
   const { tiles, box, end } = L.s, k = L.k, ox = -(box.x0 + box.x1) / 2, oy = -(box.y0 + box.y1) / 2, seen = new Set();
@@ -247,7 +247,7 @@ function drawResult() {
   G.modal = 'result';
 }
 function confetti() { const c = document.createElement('div'); c.className = 'confetti'; c.innerHTML = Array.from({ length: 70 }, (_, i) => `<i style="left:${Math.random() * 100}%;animation-delay:${Math.random() * .9}s;animation-duration:${2 + Math.random() * 1.600}s;background:${['#f0b02e', '#e0333f', '#29a36a', '#fff5e1', '#2f8de0'][i % 5]}"></i>`).join(''); document.body.append(c); setTimeout(() => c.remove(), 4800); }
-function paintRug() { const c = $('#rug'); if (!c) return; const b = c.parentElement.getBoundingClientRect(); weave(c, b.width, b.height, RUGS.find(x => x.id === G.rug) || RUGS[0], b.width < 600 ? 2 : 3); }
+function paintRug() { const c = $('#rug'); if (!c) return; const b = c.parentElement.getBoundingClientRect(); weave(c, b.width, b.height, RUGS.find(x => x.id === G.rug) || RUGS[0], b.width < 600 ? 1.2 : b.height < 320 ? 1.3 : 2); }
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if ($('.game')) { paintRug(); G.half = null; drawChain(); } }, 120); });
 
 // speech bubbles over the players
@@ -306,7 +306,7 @@ const A = {
   inviteList() { modal(`${shut()}<h2>${t('invite')}</h2><ul class="list" id="inv"><li class="empty">${t('loading')}</li></ul>`); loadFriends(); },
   async invite(d, el) { if (await go('invite', { uid: d.v })) { el.disabled = true; toast(t('invited')); } },
   leave() { const g = G.room?.g; if (g && g.phase !== 'over' && G.room.state === 'play') modal(`<h2>${t('leaveGame')}</h2><p>${t('leaveAsk')}</p><div class="duo">${btn('leaveNow', t('leaveGame'), 'red')}${btn('closeModal', t('cancel'), 'green')}</div>`); else A.leaveNow(); },
-  leaveNow() { closeModal(); go('leave'); }, again: () => go('again'), next: () => go('next'), take: () => { if (G.room.g.canDraw) go('draw'); },
+  leaveNow() { closeModal(); go('leave'); }, again: () => go('again'), next: () => go('next'),
   tile(d, el) { const { g, you } = G.room; if (g.phase !== 'play') return; if (g.turn !== you) return toast(errText('turn'), true); const m = g.legal.filter(x => x.t === d.t); if (!m.length) { el.classList.add('shake'); return toast(errText('illegal'), true); }
     if (G.sel === d.t && m.length === 1) return A.drop({ s: m[0].s }); G.sel = G.sel === d.t ? null : d.t; drawHand(); drawChain(); },
   drop(d) { const x = G.sel; G.sel = null; document.querySelectorAll('.ghost').forEach(e => e.remove()); if (x) go('play', { tile: x, side: d.s }).then(r => { if (!r) drawGame(); }); },

@@ -405,6 +405,7 @@ export class Hub extends DurableObject {
     if (g.phase === 'over') return Infinity;
     const s = r.seats[g.turn];
     if (E.mustPass(g, g.turn)) return r.turnAt + 1500;
+    if (!s.bot && !s.left && E.canDraw(g, g.turn)) return r.turnAt + (g.ev.k === 'draw' ? 700 : 1300); // nothing fits: tiles are taken for them
     if (s.bot || s.left) return r.turnAt + (g.ev.k === 'draw' ? 700 : g.ev.k === 'deal' ? 2600 : 1300);
     return this.deadline(r) ?? Infinity;
   }

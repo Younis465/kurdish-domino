@@ -57,6 +57,7 @@ class Player {
 const people = async (...names) => Promise.all(names.map(async n => (await new Player(n).register()).connect()));
 
 // everyone plays their first legal move until the match (or `stop`) is reached; all screens must agree at every step
+let autoDraws = 0;
 async function playOut(ps, stop = () => false) {
   let steps = 0, last = -1;
   for (;;) {
@@ -70,7 +71,7 @@ async function playOut(ps, stop = () => false) {
     if (g.phase === 'roundEnd') { await Promise.all(ps.map(p => p.ask('next'))); continue; }
     const who = ps.find(p => p.room.you === g.turn), v = who?.room.g;
     if (v?.legal.length) await who.do('play', { tile: v.legal[0].t, side: v.legal[0].s });
-    else if (v?.canDraw) await who.do('draw');
+    else if (v?.canDraw) autoDraws++; // the server takes tiles for them
     steps++; // forced passes and computers move by themselves
   }
 }
@@ -229,6 +230,7 @@ try {
   const rs = await post('/api/reset', { name: b.name, code: b.recovery.toLowerCase(), pass: 'brand-new-1' }); assert.ok((await rs.json()).recovery);
   assert.equal((await (await post('/api/reset', { name: b.name, code: b.recovery, pass: 'again-123' })).json()).err, 'recovery');
   assert.ok((await (await post('/api/login', { name: b.name, pass: 'brand-new-1' })).json()).me); ok('forgotten password: recovery code works once');
+  assert.ok(autoDraws > 0); ok(`no tile that fits: taken from the pile automatically (${autoDraws} times)`);
   await c.no('reports', {}, 'bad'); ok('only the site owner sees reports');
   console.log(`${count} online checks passed`);
 } catch (err) { console.error('FAILED', err); process.exitCode = 1; }
