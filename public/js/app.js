@@ -5,6 +5,7 @@ import * as S from './sound.js';
 import * as V from './voice.js';
 import { fit } from './layout.js';
 
+const IN_APP = navigator.userAgent.includes('KurdishDominoApp'); // the Android app
 const $ = (q, el = document) => el.querySelector(q), app = $('#app'), layer = $('#layer');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const mem = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('kd-' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('kd-' + k, JSON.stringify(v)); } catch {} } };
@@ -49,7 +50,7 @@ const SCREENS = {
     const m = G.auth, d = G.draft;
     return `<main class="auth"><div class="hero">${teahouse()}</div><form class="card" data-form="auth" autocomplete="on"><h1 class="logo">${t('title')}</h1>
       ${G.wantRoom ? `<p class="callout">${t('invitedTo', code(G.wantRoom))}</p>` : `<p>${t('tagline')}</p>`}
-      ${G.google && m !== 'reset' ? `<a class="btn plain big" href="/api/google${G.wantRoom ? '?room=' + G.wantRoom : ''}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12h-8M20 12a8 8 0 11-2.500-5.800"/></svg>${t('google')}</a><small class="note">${t('orName')}</small>` : ''}
+      ${G.google && !IN_APP && m !== 'reset' ? `<a class="btn plain big" href="/api/google${G.wantRoom ? '?room=' + G.wantRoom : ''}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12h-8M20 12a8 8 0 11-2.500-5.800"/></svg>${t('google')}</a><small class="note">${t('orName')}</small>` : ''}
       ${m === 'reset' ? '' : `<div class="tabs">${['signup', 'signin'].map(x => `<button type="button" data-act="authTab" data-v="${x}" aria-pressed="${m === x}">${t(x)}</button>`).join('')}</div>`}
       <label>${t('name')}<input id="f-name" name="username" autocomplete="username" maxlength="16" required value="${esc(G.fName || '')}"></label>
       ${m === 'reset' ? `<label>${t('recCode')}<input id="f-code" inputmode="numeric" autocomplete="off" dir="ltr" required></label>` : ''}
@@ -113,7 +114,7 @@ const SCREENS = {
       ${field(t('track'), chips('track', [['yt', t(S.snd.yt ? 'tr_yt' : 'tr_zak')], ['own', t('tr_own')], ['game', t('tr_game')]], s.track, 'track') + '<input type="file" id="song" accept="audio/*" class="hide">', s.track === 'yt' ? t('ytNote') : '')}
       ${field(t('sounds'), chips('sfx', [[true, t('on')], [false, t('off')]], s.sfx, 'snd') + vol('svol', s.svol))}
       ${field(t('rug'), `<div class="rugs">${RUGS.map(r => `<button data-act="rug" data-v="${r.id}" aria-pressed="${G.rug === r.id}" ${w < r.need ? 'disabled' : ''}><canvas data-rug="${r.id}"></canvas><span>${t(r.id)}</span>${w < r.need ? `<small>${t('rugNeed', num(r.need))}</small>` : ''}</button>`).join('')}</div>`)}</div>
-      <div class="duo">${matchMedia('(display-mode: standalone)').matches ? '' : btn('install', t('install'), 'blue')}${G.me.admin ? btn('open', t('admin'), 'blue', 'data-v="admin"') : ''}${btn('signout', t('signout'), 'red')}</div>`);
+      <div class="duo">${IN_APP || matchMedia('(display-mode: standalone)').matches ? '' : btn('install', t('install'), 'blue')}${G.me.admin ? btn('open', t('admin'), 'blue', 'data-v="admin"') : ''}${btn('signout', t('signout'), 'red')}</div>`);
   },
   admin() {
     ask('reports').then(r => { const el = $('#rl'); if (!el || !r.ok) return;
