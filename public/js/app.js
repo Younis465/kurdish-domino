@@ -1,6 +1,6 @@
 import { t, num, setLang, getLang, LANGS, LANG_NAMES, errText, date } from './i18n.js';
 import { avatar, teahouse, tile, back, weave, RUGS, CLOTH, SKIN, HAIR } from './art.js';
-import { TABLES, REWARD } from './prices.js';
+import { TABLES, REWARD, GIFT } from './prices.js';
 import { api, ask, connect, disconnect, listen } from './net.js';
 import * as S from './sound.js';
 import * as V from './voice.js';
@@ -71,17 +71,11 @@ const SCREENS = {
       <span class="pill">${ic('cup')}${num(m.wins)}</span><button class="round" data-act="bell" aria-label="${t('notif')}">${ic('bell')}${G.notes.length ? `<em>${num(G.notes.length)}</em>` : ''}</button><button class="round" data-act="musicBox" aria-label="${t('music')}">${ic('music')}</button><button class="round" data-act="open" data-v="settings" aria-label="${t('settings')}">${ic('gear')}</button></header>
       <div class="title">${face({ avatar: { k: 'adel' } }, 'l')}<h1 class="logo">${t('title')}</h1>${face({ avatar: { k: 'azniv' } }, 'l')}</div>
       <button class="purse" data-act="open" data-v="tables">${coin}<b>${num(m.coins)}</b><span>${t('tables')}</span></button>
-      <nav class="deck"><button class="slab gold wide" data-act="open" data-v="online">${ic('globe')}<span><b>${t('online')}</b><small>${t('onlineSub')}</small></span></button>
+      <nav class="deck"><button class="slab gold wide" data-act="search">${ic('globe')}<span><b>${t('online')}</b><small>${t('onlineSub')}</small></span></button>
       <button class="slab red" data-act="open" data-v="create">${ic('plus')}<span><b>${t('create')}</b><small>${t('createSub')}</small></span></button>
       <button class="slab green" data-act="open" data-v="join">${ic('key')}<span><b>${t('join')}</b><small>${t('joinSub')}</small></span></button>
       <button class="slab blue wide" data-act="open" data-v="solo">${ic('bot')}<span><b>${t('solo')}</b><small>${t('soloSub')}</small></span></button></nav>
       <nav class="minis">${small('friends', 'people', 'friends')}${small('board', 'cup', 'board')}${small('history', 'clock', 'history')}${small('learn', 'book', 'learn')}${small('settings', 'gear', 'settings')}</nav></main>`;
-  },
-  online() {
-    ask('public').then(r => { const el = $('#rooms'); if (!el) return; const list = r.ok || [];
-      el.innerHTML = list.length ? list.map(x => `<li class="row"><span class="stack">${x.seats.map(p => face(p, 's')).join('')}</span><span class="grow"><b>${esc(x.seats[0]?.name)}</b><small>${t(x.opts.mode)} · ${x.opts.target ? num(x.opts.target) : t('oneRound')} · ${num(x.seats.length)}/${num(x.cap)}</small></span>${btn('joinCode', t('sit'), 'green', `data-v="${x.code}"`)}</li>`).join('') : `<li class="empty">${t('noRooms')}</li>`; });
-    clearTimeout(G.poll); G.poll = setTimeout(() => G.screen === 'online' && !G.room && !layer.innerHTML && SCREENS.online(), 5000);
-    return page(t('online'), `<button class="slab gold wide" data-act="quick">${ic('globe')}<span><b>${t('quick')}</b><small>${t('quickSub')}</small></span></button><h2>${t('openRooms')}</h2><ul class="list" id="rooms"><li class="empty">${t('loading')}</li></ul>${btn('openPublic', t('newPublic'), 'blue')}`);
   },
   create() { return page(t('create'), `<div class="panel">${field(t('players'), chips('cap', [2, 3, 4].map(n => [n, num(n)]), G.cap, 'cap0'))}${optionFields(G.opts, { cap: G.cap })}</div>${btn('create', t('create'), 'gold big')}`); },
   join() { return page(t('join'), `<form class="panel mid" data-form="join"><label>${t('enterCode')}<input id="j-code" class="codein" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="off" required></label><button class="btn green big">${t('go')}</button></form>`); },
@@ -116,7 +110,7 @@ const SCREENS = {
     const card = r => { const cost = TABLES[r.id], own = !cost || G.me.owned.includes(r.id), locked = !cost && w < r.need;
       const tag = use === r.id ? `<small class="on">${t('inUse')}</small>` : locked ? `<small>${t('rugNeed', num(r.need))}</small>` : cost && !own ? `<small class="price">${coin}${num(cost)}</small>` : cost ? '<small></small>' : `<small>${t('free')}</small>`;
       return `<button class="${r.id === 'ala' ? 'royal' : ''} ${cost && !own ? 'sale' : ''}" data-act="${cost && !own ? 'shop' : 'rug'}" data-v="${r.id}" aria-pressed="${use === r.id}" ${locked ? 'disabled' : ''}>${r.id === 'ala' ? `<em>${ic('crown')}${t('special')}</em>` : ''}<canvas data-rug="${r.id}"></canvas><span>${t(r.id)}</span>${tag}</button>`; };
-    return page(t('tables'), `<div class="purse still">${coin}<b>${num(G.me.coins)}</b><span>${t('myCoins')}</span></div><div class="panel"><div class="rugs">${[...RUGS.filter(r => TABLES[r.id]).reverse(), ...RUGS.filter(r => !TABLES[r.id])].map(card).join('')}</div></div><p class="note">${t('earn', num(REWARD.win), num(REWARD.lose), num(REWARD.botWin), num(REWARD.botLose))}</p>`);
+    return page(t('tables'), `<div class="purse still">${coin}<b>${num(G.me.coins)}</b><span>${t('myCoins')}</span></div><div class="panel"><div class="rugs">${[...RUGS.filter(r => TABLES[r.id]).reverse(), ...RUGS.filter(r => !TABLES[r.id])].map(card).join('')}</div></div><p class="note">${t('earn', num(REWARD.win), num(REWARD.lose), num(REWARD.botWin), num(REWARD.botLose))}</p><p class="note">${t('giftNext', num(GIFT), date(G.me.giftAt))}</p>`);
   },
   settings() {
     const s = S.snd, w = G.me.wins, vol = (k, v) => `<input type="range" min="0" max="1" step="0.05" value="${v}" data-range="${k}" aria-label="${t('volume')}">`;
@@ -154,7 +148,15 @@ async function loadFriends() {
 }
 
 // ---------- waiting room
+function searching() { // looking for someone, anywhere, who also pressed Play Online
+  const r = G.room, foe = r.seats.find(s => s && s.uid !== G.me.uid), mine = r.seats.find(s => s?.uid === G.me.uid) || G.me;
+  return `<main class="page seek ${foe ? 'found' : ''}"><header class="bar"><button class="round" data-act="leaveNow" aria-label="${t('cancel')}">${ic('back', 'flip')}</button><h1>${t('online')}</h1><span></span></header><div class="body">
+    <h2 class="center" role="status">${t(foe ? 'foeFound' : 'searching')}</h2>
+    <div class="versus"><div>${face(mine, 'xl')}<b>${t('you')}</b></div><i>${foe ? 'VS' : ''}</i><div class="foe">${foe ? face(foe, 'xl') : `<span class="face xl"><span class="pic up">${ic('people')}</span></span>`}<b>${foe ? esc(foe.name) : '…'}</b></div></div>
+    ${foe ? `<p class="center"><span data-left="${r.fullAt}" data-tpl="autoStart"></span></p>` : `<p class="note center">${t('searchNote')}</p><div class="col">${btn('leaveNow', t('stopSearch'), 'red big')}${btn('searchSolo', ic('bot') + t('solo'), 'blue big')}</div>`}</div></main>`;
+}
 function lobby() {
+  if (G.room.match) return searching();
   const r = G.room, own = isOwner(), n = r.seats.filter(Boolean).length;
   const seat = (s, i) => s ? `<li class="seat ${r.opts.teams && r.cap === 4 ? 'tm' + i % 2 : ''}">${face(s, 'l', s.uid === r.owner ? `<span class="crown">${ic('crown')}</span>` : '')}<b>${esc(s.name)}</b><small>${s.bot ? t(s.bot) : s.uid === G.me.uid ? t('you') : s.on ? '' : t('away')}</small>${own && s.uid !== G.me.uid ? `<button class="round sm x" data-act="kick" data-v="${i}" aria-label="${t('remove')}">${ic('x')}</button>` : ''}${own && r.cap > 2 ? `<button class="round sm sw" data-act="swap" data-v="${i}" aria-label="${t('swap')}">${ic('swap')}</button>` : ''}</li>`
     : `<li class="seat free"><span class="face l"><span class="pic up">${ic('people')}</span></span><b>${t('seatFree')}</b>${own ? `<button class="link" data-act="addBot">${t('addBot')}</button>` : ''}</li>`;
@@ -205,10 +207,15 @@ function drawGame() {
   $('#pile').innerHTML = g.mode === 'block' || !g.stock ? '' : `<button class="${g.canDraw ? 'can' : ''}" disabled aria-label="${t('pile')}">${back}<b>${num(g.stock)}</b></button>`;
   drawHand(); drawChain(fresh && !first ? ev : null); drawResult(); G.seq = g.seq;
 }
+function inOrder(hand) { // the player's own arrangement; new tiles go to the end
+  const at = x => { const i = (G.order || []).indexOf(x); return i < 0 ? 99 : i; };
+  return hand.map((x, i) => [x, i]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(x => x[0]);
+}
 function drawHand() {
+  if (G.drag?.on) { G.drag.stale = true; return; } // not under the finger; redrawn when it lets go
   const { g, you } = G.room, mine = g.phase === 'play' && g.turn === you, ok = new Set(g.legal.map(m => m.t));
   const h = $('#hand'), had = new Set([...h.children].map(x => x.dataset.t));
-  h.innerHTML = g.hand.map((x, i) => `<button class="tl ${mine ? ok.has(x) ? 'ok' : 'no' : ''} ${G.sel === x ? 'sel' : ''} ${had.has(x) ? '' : 'new'}" style="--i:${i}" data-act="tile" data-t="${x}" aria-label="${num(x[0])} ${num(x[1])}">${tile(+x[0], +x[1])}</button>`).join('');
+  h.innerHTML = inOrder(g.hand).map((x, i) => `<button class="tl ${mine ? ok.has(x) ? 'ok' : 'no' : ''} ${G.sel === x ? 'sel' : ''} ${had.has(x) ? '' : 'new'}" style="--i:${i}" data-act="tile" data-t="${x}" aria-label="${num(x[0])} ${num(x[1])}">${tile(+x[0], +x[1])}</button>`).join('');
   let s = '', a = '';
   if (g.phase === 'play') {
     if (!mine) s = t('turnOf', esc(G.room.seats[g.turn].name));
@@ -307,7 +314,7 @@ const A = {
   lang(d) { keepAuth(); setLang(d.v); mem.set('lang', d.v); render(); },
   opt(d) { const v = val(d.v); if (G.room) return go('opts', { opts: { [d.k]: v } }); G.opts[d.k] = v; mem.set('opts', G.opts); render(); },
   cap0(d) { G.cap = +d.v; render(); }, cap: d => go('cap', { cap: +d.v }), solo0(d) { G.solo[d.k] = val(d.v); mem.set('solo', G.solo); render(); }, span(d) { G.span = d.v; render(); },
-  create: () => go('create', { cap: G.cap, opts: G.opts }), openPublic: () => go('create', { cap: 4, pub: true, opts: G.opts }), solo: () => go('solo', { ...G.solo, opts: G.opts }), quick: () => go('quick'),
+  create: () => go('create', { cap: G.cap, opts: G.opts }), solo: () => go('solo', { ...G.solo, opts: G.opts }), search: () => go('search'), async searchSolo() { if (await go('leave')) open('solo'); },
   joinCode: d => enter(d.v), start: () => go('start'), kick: d => go('kick', { seat: +d.v }), addBot: () => { modal(`${shut()}<h2>${t('level')}</h2><div class="col">${['easy', 'medium', 'hard'].map((l, i) => btn('addBotGo', t(l), ['green', 'gold', 'red'][i] + ' big', `data-v="${l}"`)).join('')}</div>`); },
   addBotGo(d) { closeModal(); go('bot', { level: d.v }); },
   swap(d) { const n = G.room.cap, a = +d.v; go('swap', { a, b: (a + 1) % n }); },
@@ -345,7 +352,38 @@ const A = {
 };
 let keptPass = '';
 function keepAuth(put) { const n = $('#f-name'), p = $('#f-pass'); if (put) { if (p) p.value = keptPass; return; } if (n) G.fName = n.value; if (p) keptPass = p.value; }
-document.addEventListener('click', e => { S.unlock(); const el = e.target.closest('[data-act]'); if (el && !el.disabled) { A[el.dataset.act]?.(el.dataset, el); return; } if (e.target.classList.contains('shade') && !['result', 'rec'].includes(G.modal)) closeModal(); });
+// Dragging a tile: along the hand to arrange it, onto the table to play it
+const overWood = e => { const b = $('.wood')?.getBoundingClientRect(); return b && e.clientX > b.left && e.clientX < b.right && e.clientY > b.top && e.clientY < b.bottom; };
+document.addEventListener('pointerdown', e => { const el = e.target.closest?.('#hand .tl'); if (!el || G.drag || e.button) return; G.drag = { el, id: e.pointerId, x: e.clientX, y: e.clientY }; });
+document.addEventListener('pointermove', e => {
+  const d = G.drag; if (!d || e.pointerId !== d.id) return;
+  if (!d.on) {
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 9) return;
+    if (!d.el.isConnected) { const again = $(`#hand [data-t="${d.el.dataset.t}"]`); if (!again) { G.drag = null; return; } d.el = again; }
+    const { g, you } = G.room, id = d.el.dataset.t; d.can = g.phase === 'play' && g.turn === you && g.legal.some(m => m.t === id);
+    G.sel = d.can ? id : null; drawChain(); d.on = true; d.el.classList.add('drag');
+  }
+  const { el } = d, h = el.parentElement, mid = b => [b.left + b.width / 2, b.top + b.height / 2];
+  if (!h?.isConnected) { G.drag = null; return; }
+  if (!overWood(e)) {
+    let best = null, far = 1e9; for (const o of h.children) if (o !== el) { const [x, y] = mid(o.getBoundingClientRect()), q = Math.hypot(e.clientX - x, (e.clientY - y) * 1.5); if (q < far) { far = q; best = [o, x]; } }
+    if (best && far < 90) { // the others move around it, so the finger never loses the tile
+      const rest = [...h.children].filter(o => o !== el); rest.splice(rest.indexOf(best[0]) + (e.clientX > best[1] ? 1 : 0), 0, el);
+      const i = rest.indexOf(el); if ([...h.children].indexOf(el) !== i) { rest.slice(0, i).forEach(o => h.insertBefore(o, el)); rest.slice(i + 1).forEach(o => h.append(o)); }
+    }
+  }
+  el.style.transform = 'none'; const [x, y] = mid(el.getBoundingClientRect()); el.style.transform = `translate(${e.clientX - x}px,${e.clientY - y}px) scale(1.12)`;
+});
+function endDrag(e) {
+  const d = G.drag; if (!d || e.pointerId !== d.id) return; G.drag = null; if (!d.on) return;
+  G.dragged = Date.now(); if (d.el.isConnected) G.order = [...d.el.parentElement.children].map(x => x.dataset.t);
+  const spots = d.can && e.type === 'pointerup' && overWood(e) && G.sel === d.el.dataset.t ? [...document.querySelectorAll('.ghost')].map(x => { const b = x.getBoundingClientRect(); return [x, Math.hypot(e.clientX - b.left - b.width / 2, e.clientY - b.top - b.height / 2)]; }).sort((a, b) => a[1] - b[1]) : [];
+  if (!G.room?.g || !$('.game')) return;
+  if (spots.length) A.drop(spots[0][0].dataset); else G.sel = null;
+  drawHand(); drawChain();
+}
+document.addEventListener('pointerup', endDrag); document.addEventListener('pointercancel', endDrag);
+document.addEventListener('click', e => { if (Date.now() - (G.dragged || 0) < 250) { e.preventDefault(); return; } S.unlock(); const el = e.target.closest('[data-act]'); if (el && !el.disabled) { A[el.dataset.act]?.(el.dataset, el); return; } if (e.target.classList.contains('shade') && !['result', 'rec'].includes(G.modal)) closeModal(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && layer.innerHTML && !['result', 'rec'].includes(G.modal)) closeModal(); });
 document.addEventListener('input', e => { const k = e.target.dataset.range; if (k) S.set({ [k]: +e.target.value }); });
 document.addEventListener('change', async e => {
@@ -375,10 +413,11 @@ document.addEventListener('submit', async e => {
 // ---------- what the server tells us
 listen({
   state(ok) { const n = $('#net'); if (ok) { if (!n.hidden) toast(t('backOn')); n.hidden = true; } else { n.hidden = false; n.textContent = t('lost_'); } },
-  hello(m) { G.me = m.me; G.notes = m.notes; G.skew = m.now - Date.now(); if (G.wantRoom) { const c = G.wantRoom; G.wantRoom = null; history.replaceState({}, '', '/'); setTimeout(() => enter(c), 50); } if (!G.room && !['edit', 'join', 'friends'].includes(G.screen)) render(); if (V.inVoice()) ask('voice', { on: true }); },
+  hello(m) { G.me = m.me; G.notes = m.notes; G.skew = m.now - Date.now(); if (G.wantRoom) { const c = G.wantRoom; G.wantRoom = null; history.replaceState({}, '', '/'); setTimeout(() => enter(c), 50); } if (!G.room && !['edit', 'join', 'friends'].includes(G.screen)) render(); if (V.inVoice()) ask('voice', { on: true });
+    if (m.gift) { S.sfx('win'); if (G.room || layer.innerHTML) toast(`${t('giftT')}: ${t('gotCoins', num(m.gift))}`); else { modal(`<h2>${t('giftT')}</h2><p class="won">${coin}${t('gotCoins', num(m.gift))}</p><p>${t('giftText', num(m.gift))}</p>${btn('closeModal', t('giftOk'), 'gold big')}`); G.modal = 'gift'; } } },
   room({ room }) {
     const was = G.room; G.room = room;
-    if (room) { G.skew = room.now - Date.now(); if (!was) { G.unread = 0; G.shown = null; if (['bell', 'player'].includes(G.modal)) closeModal(); } if (was?.g && !room.g) { G.shown = null; if (G.modal === 'result') closeModal(); } V.sync(G.me.uid, room.seats.filter(s => s?.mic).map(s => s.uid)); if (!was && room.state === 'lobby') S.sfx('notify'); }
+    if (room) { G.skew = room.now - Date.now(); if (!was) { G.unread = 0; G.shown = null; if (['bell', 'player'].includes(G.modal)) closeModal(); } if (was?.g && !room.g) { G.shown = null; if (G.modal === 'result') closeModal(); } V.sync(G.me.uid, room.seats.filter(s => s?.mic).map(s => s.uid)); if (room.state === 'lobby' && (room.match ? room.fullAt && !was?.fullAt : !was)) S.sfx('notify'); }
     else { V.leave(); if (was) { G.screen = 'menu'; G.bubbles = {}; if (G.modal !== 'rec') closeModal(); } }
     if (was || room) render();
   },

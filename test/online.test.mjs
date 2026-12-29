@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { WebSocket } from 'ws';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readdirSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -155,10 +156,14 @@ try {
   if (LOCAL) { // the whole server dies in the middle of the match
     const s = { ha: a.room.g.hand, hb: b.room.g.hand, chain: a.room.g.chain, seq: a.room.g.seq };
     await halt(); await until(() => a.closed && b.closed, 'connections lost');
+    for (const f of readdirSync(STATE, { recursive: true }).filter(x => String(x).endsWith('.sqlite'))) { const db = new DatabaseSync(join(STATE, String(f))); try { db.prepare('UPDATE users SET created=created-? WHERE id=?').run(25 * 3600e3, e.uid); } catch {} db.close(); } // as if e had joined yesterday
     await boot(); await Promise.all([a, b, c, d, e].map(p => { p.room = null; return p.connect(); }));
     await until(() => a.room?.g && b.room?.g, 'match restored after restart');
     assert.deepEqual([a.room.g.hand, b.room.g.hand, a.room.g.chain, a.room.g.seq], [s.ha, s.hb, s.chain, s.seq]);
     ok('server killed and restarted mid-match: both players carry on exactly where they were');
+    const coins = async () => (await (await fetch(BASE + '/api/me', { headers: { cookie: e.cookie } })).json()).coins;
+    assert.equal(await coins(), 1200); assert.equal(e.me.coins, 1200); e.drop(); await sleep(200); await e.connect(); assert.equal(await coins(), 1200);
+    ok('daily gift: 200 coins for coming back after 24 hours, only once');
   }
   const steps = await playOut([a, b]);
   assert.ok(Math.max(...a.room.g.scores) >= 51); ok(`two-player match to 51 played to the end (${a.room.g.round} rounds, ${steps} moves), both screens identical throughout`);
@@ -202,6 +207,18 @@ try {
     await b.do('join', { code: r.code }); await c.do('join', { code: r.code }); await a.do('start');
     await until(() => three.every(p => p.room?.g), 'three started'); await playOut(three); for (const p of three) await p.do('leave');
     ok('three players, single round'); }
+
+  // ---- online play: press it and be put together
+  await a.do('search'); await until(() => a.room?.match, 'a searching'); assert.equal(a.room.seats.filter(Boolean).length, 1); await a.do('search');
+  await e.no('join', { code: a.room.code }, 'nocode'); assert.ok(!(await e.do('public')).some(r => r.code === a.room.code)); await a.no('bot', {}, 'owner'); await a.no('start', {}, 'owner');
+  await b.do('search'); await until(() => a.room.g && b.room?.g, 'a and b playing', 8000); assert.equal(a.room.code, b.room.code); assert.equal(a.room.g.n, 2);
+  await Promise.all([c.do('search'), d.do('search'), e.do('search')]); await until(() => [c, d, e].filter(p => p.room?.seats.every(Boolean)).length === 2, 'two of three matched');
+  const lone = [c, d, e].find(p => !p.room.seats.every(Boolean)), pair = [c, d, e].filter(p => p !== lone); assert.notEqual(lone.room.code, a.room.code);
+  await pair[0].do('leave'); await until(() => lone.room?.code === pair[1].room?.code && lone.room.g, 'the two left waiting are put together', 8000);
+  for (const p of [a, b, lone, pair[1]]) await p.do('leave');
+  await a.do('search'); a.drop(); await sleep(300); await b.do('search'); await sleep(300); assert.equal(b.room.seats.filter(Boolean).length, 1, 'never matched with someone who is gone');
+  await a.connect(); await until(() => a.room?.g && b.room?.g && a.room.code === b.room.code, 'matched after coming back', 8000); await a.do('leave'); await b.do('leave');
+  ok('online play: searching players are paired and started by themselves, and never left waiting apart');
 
   // ---- public games and computers
   const q1 = await d.do('quick'), list = await e.do('public'); assert.ok(list.some(r => r.code === q1.code));
