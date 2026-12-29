@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The game's address, without https:// -->
-    <string name="game_host" translatable="false">kurdish-domino.example.workers.dev</string>
+    <string name="game_host" translatable="false">kurdish-domino.younisjerjis.workers.dev</string>
     <string name="app_name">دۆمینۆی کوردی</string>
     <string name="offline">پەیوەندیی ئینتەرنێت نییە</string>
     <string name="retry">دووبارە هەوڵ بدەرەوە</string>
