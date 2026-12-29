@@ -89,7 +89,9 @@ export function avatar(p) {
 
 // ---------- domino tiles
 const P = { 1: [[50, 50]], 2: [[28, 28], [72, 72]], 3: [[26, 26], [50, 50], [74, 74]], 4: [[28, 28], [72, 28], [28, 72], [72, 72]], 5: [[27, 27], [73, 27], [50, 50], [27, 73], [73, 73]], 6: [[28, 24], [72, 24], [28, 50], [72, 50], [28, 76], [72, 76]], 0: [] };
-const pipset = (n, dy) => P[n].map(([x, y]) => `<circle cx="${x}" cy="${y + dy}" r="9.500" fill="#2a1512"/><circle cx="${x - 1}" cy="${y + dy + 2.500}" r="5.500" fill="#5b3a30"/>`).join('');
+// One colour for each number: [dot, edge, shine]. Zero has no dots, so its whole half is pink.
+const DOT = [['#ff8fbd'], ['#ffffff', '#4a3a34', '#e9e4dc'], ['#1fa34a', '#0b5a26', '#5fd485'], ['#e0212f', '#7d0a14', '#ff7480'], ['#17120f', '#000000', '#5a4f49'], ['#1f62dd', '#0b2f7d', '#7aa8ff'], ['#ffc400', '#7a5200', '#ffe88a']];
+const pipset = (n, dy) => n === 0 ? `<rect x="11" y="${dy + (dy ? 12 : 11)}" width="78" height="${dy ? 74 : 76}" rx="9" fill="${DOT[0][0]}"/>` : P[n].map(([x, y]) => `<circle cx="${x}" cy="${y + dy}" r="9.500" fill="${DOT[n][0]}" stroke="${DOT[n][1]}" stroke-width="2.800"/><circle cx="${x - 2}" cy="${y + dy - 2.500}" r="3" fill="${DOT[n][2]}"/>`).join('');
 export const tile = (a, b) => `<svg viewBox="0 0 100 200" aria-hidden="true"><rect x="2" y="5" width="96" height="194" rx="15" fill="#b98d52"/><rect x="2" y="1" width="96" height="193" rx="15" fill="#fdf3dd"/><rect x="6" y="5" width="88" height="184" rx="11" fill="none" stroke="#fff" stroke-width="3"/><path d="M14 98h72" stroke="#b79a6c" stroke-width="3.500"/><circle cx="50" cy="98" r="6" fill="${GOLD}" stroke="#a86a10" stroke-width="1.500"/>${pipset(a, 0)}${pipset(b, 96)}</svg>`;
 export const back = `<svg viewBox="0 0 100 200" aria-hidden="true"><rect x="2" y="5" width="96" height="194" rx="15" fill="#4c0d17"/><rect x="2" y="1" width="96" height="193" rx="15" fill="#a3212e"/><rect x="12" y="11" width="76" height="173" rx="8" fill="none" stroke="${GOLD}" stroke-width="4"/><path d="M50 42l26 55-26 55-26-55z" fill="${GOLD}"/><path d="M50 64l15 33-15 33-15-33z" fill="#a3212e"/><path d="M50 82l7 15-7 15-7-15z" fill="${IVORY}"/></svg>`;
 
