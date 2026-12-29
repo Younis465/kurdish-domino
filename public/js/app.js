@@ -17,6 +17,7 @@ const G = {
 };
 const level = p => Math.floor(Math.sqrt((p || 0) / 40)) + 1;
 const I = { // icons
+  person: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21a8 7 0 0116 0',
   back: 'M9 5l7 7-7 7', bell: 'M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4', gear: 'M12 8.500a3.500 3.500 0 100 7 3.500 3.500 0 000-7zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', chat: 'M4 5h16v11H11l-5 4v-4H4z', mic: 'M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM6 11a6 6 0 0012 0M12 17v4M8 21h8', micoff: 'M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM6 11a6 6 0 0012 0M12 17v4M4 3l16 18', door: 'M10 4H5v16h5M9 12h11M16 8l4 4-4 4', music: 'M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z', x: 'M6 6l12 12M18 6L6 18', crown: 'M4 18h16l1-11-5 4-4-7-4 7-5-4z', plus: 'M12 5v14M5 12h14', copy: 'M9 9h11v11H9zM15 9V4H4v11h5', share: 'M12 15V3M7 8l5-5 5 5M5 13v7h14v-7', send: 'M20 4L3 11l7 3 3 7z', swap: 'M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7', wa: 'M4 20l1.500-4.500A8 8 0 118.500 18.500zM9 9c0 3 3 6 6 6l1-2-2-1-1 1c-1 0-2-1-2-2l1-1-1-2z',
   globe: 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c6 6 6 12 0 18M12 3c-6 6-6 12 0 18', key: 'M8 11a4 4 0 100 8 4 4 0 000-8zM11 12l9-9M16 7l3 3', bot: 'M5 8h14v11H5zM12 8V4M9 13v1M15 13v1M2 12v4M22 12v4', cup: 'M7 4h10v6a5 5 0 01-10 0zM7 6H3c0 4 2 5 4 5M17 6h4c0 4-2 5-4 5M12 15v4M8 20h8', clock: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l4 2', book: 'M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v14', people: 'M9 5a3.500 3.500 0 100 7 3.500 3.500 0 000-7zM2 20c0-8 14-8 14 0M16 5a3.500 3.500 0 010 7M18 14c3 1 4 3 4 6' };
 const ic = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/></svg>`;
@@ -149,11 +150,13 @@ async function loadFriends() {
 
 // ---------- waiting room
 function searching() { // looking for someone, anywhere, who also pressed Play Online
-  const r = G.room, foe = r.seats.find(s => s && s.uid !== G.me.uid), mine = r.seats.find(s => s?.uid === G.me.uid) || G.me;
-  return `<main class="page seek ${foe ? 'found' : ''}"><header class="bar"><button class="round" data-act="leaveNow" aria-label="${t('cancel')}">${ic('back', 'flip')}</button><h1>${t('online')}</h1><span></span></header><div class="body">
-    <h2 class="center" role="status">${t(foe ? 'foeFound' : 'searching')}</h2>
-    <div class="versus"><div>${face(mine, 'xl')}<b>${t('you')}</b></div><i>${foe ? 'VS' : ''}</i><div class="foe">${foe ? face(foe, 'xl') : `<span class="face xl"><span class="pic up">${ic('people')}</span></span>`}<b>${foe ? esc(foe.name) : '…'}</b></div></div>
-    ${foe ? `<p class="center"><span data-left="${r.fullAt}" data-tpl="autoStart"></span></p>` : `<p class="note center">${t('searchNote')}</p><div class="col">${btn('leaveNow', t('stopSearch'), 'red big')}${btn('searchSolo', ic('bot') + t('solo'), 'blue big')}</div>`}</div></main>`;
+  const r = G.room, n = r.seats.filter(Boolean).length, full = n === r.cap, four = r.cap === 4;
+  const who = (s, me) => `<div class="${s ? '' : 'foe'}">${s ? face(s, four ? 'l' : 'xl') : `<span class="face ${four ? 'l' : 'xl'}"><span class="pic up">${ic('people')}</span></span>`}<b>${me ? t('you') : s ? esc(s.name) : '…'}</b></div>`;
+  const mine = r.seats.find(s => s?.uid === G.me.uid), others = [...r.seats.filter(s => s && s !== mine), ...r.seats.filter(s => !s)];
+  return `<main class="page seek ${full ? 'found' : ''}"><header class="bar"><button class="round" data-act="leaveNow" aria-label="${t('cancel')}">${ic('back', 'flip')}</button><h1>${t('online')}</h1><span></span></header><div class="body">
+    <h2 class="center" role="status">${t(full ? (four ? 'foesFound' : 'foeFound') : four ? 'searching4' : 'searching')}</h2>${four ? `<p class="center tally">${num(n)} / ${num(4)}</p>` : ''}
+    <div class="versus ${four ? 'four' : ''}">${who(mine, true)}${four ? '' : `<i>${full ? 'VS' : ''}</i>`}${others.map(s => who(s)).join('')}</div>
+    ${full ? `<p class="center"><span data-left="${r.fullAt}" data-tpl="autoStart"></span></p>` : `<p class="note center">${t(four ? 'searchNote4' : 'searchNote')}</p><div class="col">${btn('leaveNow', t('stopSearch'), 'red big')}${btn('searchSolo', ic('bot') + t('solo'), 'blue big')}</div>`}</div></main>`;
 }
 function lobby() {
   if (G.room.match) return searching();
@@ -314,7 +317,8 @@ const A = {
   lang(d) { keepAuth(); setLang(d.v); mem.set('lang', d.v); render(); },
   opt(d) { const v = val(d.v); if (G.room) return go('opts', { opts: { [d.k]: v } }); G.opts[d.k] = v; mem.set('opts', G.opts); render(); },
   cap0(d) { G.cap = +d.v; render(); }, cap: d => go('cap', { cap: +d.v }), solo0(d) { G.solo[d.k] = val(d.v); mem.set('solo', G.solo); render(); }, span(d) { G.span = d.v; render(); },
-  create: () => go('create', { cap: G.cap, opts: G.opts }), solo: () => go('solo', { ...G.solo, opts: G.opts }), search: () => go('search'), async searchSolo() { if (await go('leave')) open('solo'); },
+  create: () => go('create', { cap: G.cap, opts: G.opts }), solo: () => go('solo', { ...G.solo, opts: G.opts }), search() { modal(`${shut()}<h2>${t('howMany')}</h2><div class="sizes">${[2, 4].map(k => `<button class="slab ${k === 2 ? 'gold' : 'green'}" data-act="searchFor" data-v="${k}"><span class="dots">${ic('person').repeat(k)}</span><b>${t('nPlayers', num(k))}</b></button>`).join('')}</div>`); G.modal = 'size'; },
+  async searchFor(d) { closeModal(); await go('search', { cap: +d.v }); }, async searchSolo() { if (await go('leave')) open('solo'); },
   joinCode: d => enter(d.v), start: () => go('start'), kick: d => go('kick', { seat: +d.v }), addBot: () => { modal(`${shut()}<h2>${t('level')}</h2><div class="col">${['easy', 'medium', 'hard'].map((l, i) => btn('addBotGo', t(l), ['green', 'gold', 'red'][i] + ' big', `data-v="${l}"`)).join('')}</div>`); },
   addBotGo(d) { closeModal(); go('bot', { level: d.v }); },
   swap(d) { const n = G.room.cap, a = +d.v; go('swap', { a, b: (a + 1) % n }); },

@@ -218,6 +218,13 @@ try {
   for (const p of [a, b, lone, pair[1]]) await p.do('leave');
   await a.do('search'); a.drop(); await sleep(300); await b.do('search'); await sleep(300); assert.equal(b.room.seats.filter(Boolean).length, 1, 'never matched with someone who is gone');
   await a.connect(); await until(() => a.room?.g && b.room?.g && a.room.code === b.room.code, 'matched after coming back', 8000); await a.do('leave'); await b.do('leave');
+  await a.do('search', { cap: 4 }); await b.do('search', { cap: 2 }); await c.do('search', { cap: 4 }); await d.do('search', { cap: 4 }); await sleep(200);
+  assert.equal(b.room.seats.filter(Boolean).length, 1); assert.equal(new Set([a, c, d].map(p => p.room.code)).size, 1); assert.equal(a.room.seats.filter(Boolean).length, 3); assert.equal(a.room.g, null);
+  await a.do('leave'); await a.do('search', { cap: 4 }); await b.do('leave'); await b.do('search', { cap: 4 }); await until(() => [a, b, c, d].every(p => p.room?.g && p.room.code === a.room.code), 'four matched', 8000);
+  assert.equal(a.room.g.n, 4); for (const p of [a, b, c, d]) await p.do('leave');
+  { const five = [a, b, c, d, e]; await Promise.all(five.map(p => p.do('search', { cap: 4 }))); await until(() => five.filter(p => p.room?.fullAt).length === 4, 'four of five');
+    const last = five.find(p => !p.room.fullAt), out = five.find(p => p !== last); await out.do('leave'); await until(() => five.every(p => p === out || p.room?.g), 'the fifth takes the free seat', 8000); for (const p of five) if (p !== out) await p.do('leave'); }
+  ok('online play for 2 or for 4, never mixed');
   ok('online play: searching players are paired and started by themselves, and never left waiting apart');
 
   // ---- public games and computers

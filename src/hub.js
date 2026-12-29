@@ -323,13 +323,26 @@ export class Hub extends DurableObject {
     this.save(r); this.show(r); this.presence(uid);
     return r;
   }
-  // Online play: people who are searching are put together, two by two, however they came to be waiting.
+  // Online play: people searching for the same size of table (2 or 4) are brought to one table, however they came to be waiting.
   pairUp() {
-    const wait = [...this.rooms.values()].filter(r => r.match && r.state === 'lobby' && r.seats.includes(null) && this.anyone(r)).sort((a, b) => a.made - b.made);
-    while (wait.length > 1) {
-      const r = wait.shift(), gone = wait.shift(), uid = gone.seats.find(Boolean).uid;
-      this.rooms.delete(gone.code); this.sql.exec('DELETE FROM rooms WHERE code=?', gone.code);
-      this.sit(r, uid); this.save(r); this.show(r);
+    for (const cap of [2, 4]) {
+      const wait = [...this.rooms.values()].filter(r => r.match && r.cap === cap && r.state === 'lobby' && r.seats.includes(null) && this.anyone(r)).sort((a, b) => a.made - b.made);
+      wait.forEach((r, i) => {
+        const moved = [];
+        for (const from of wait.slice(i + 1)) for (const s of [...from.seats]) {
+          if (!s || !this.online(s.uid) || !r.seats.includes(null) || !this.rooms.has(r.code)) continue;
+          from.seats[from.seats.indexOf(s)] = null; this.sit(r, s.uid); moved.push(from);
+        }
+        if (!moved.length) return;
+        for (const from of new Set(moved)) {
+          const rest = from.seats.filter(Boolean);
+          if (!rest.length) { this.rooms.delete(from.code); this.sql.exec('DELETE FROM rooms WHERE code=?', from.code); continue; }
+          if (!rest.some(s => s.uid === from.owner)) from.owner = rest[0].uid;
+          if (!this.anyone(from)) from.empty ||= Date.now();
+          this.save(from); this.show(from);
+        }
+        this.save(r); this.show(r);
+      });
     }
   }
   leave(r, uid) {
@@ -489,10 +502,10 @@ const ACTIONS = {
     this.start(r);
   },
   join(uid, m) { return { code: this.join(uid, digits(m.code).replace(/\D/g, '')).code }; },
-  search(uid) {
+  search(uid, m) {
     const at = this.rooms.get(this.at.get(uid));
     if (at) { if (at.match) return; throw 'inroom'; }
-    const r = this.create(uid, { cap: 2, match: true }); this.save(r); this.show(r); this.presence(uid); this.pairUp();
+    const r = this.create(uid, { cap: m.cap === 4 ? 4 : 2, match: true }); this.save(r); this.show(r); this.presence(uid); this.pairUp();
   },
   quick(uid) {
     if (this.at.has(uid)) throw 'inroom';
