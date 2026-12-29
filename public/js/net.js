@@ -44,3 +44,4 @@ export const ask = (t, o = {}) => new Promise(r => {
 });
 const wake = () => { if (wanted && document.visibilityState === 'visible') { tries = 0; if (!ws || ws.readyState > 1) connect(); else if (ws.readyState === 1) ws.send('ping'); } };
 document.addEventListener('visibilitychange', wake); addEventListener('online', wake);
+export const tell = m => { if (ws?.readyState === 1 && ws.bufferedAmount < 60000) ws.send(JSON.stringify(m)); }; // no answer expected

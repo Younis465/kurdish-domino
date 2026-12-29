@@ -190,6 +190,12 @@ function finish(g, kind, outPlayer) {
   else g.phase = 'roundEnd';
 }
 
+// Everyone on the other sides has gone: the match goes to those who stayed.
+export function forfeit(g, side) {
+  g.result = { kind: 'left', side, winner: g.hands.findIndex((_, p) => sideOf(g, p) === side), pts: 0, counts: g.hands.map(handPips) };
+  g.phase = 'over'; g.champion = side; g.seq++;
+}
+
 // What player p is allowed to see. Other hands and the stock never leave the
 // server while a round is being played; they are shown once it has ended.
 export function viewFor(g, p) {

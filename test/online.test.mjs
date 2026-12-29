@@ -227,6 +227,22 @@ try {
   ok('online play for 2 or for 4, never mixed');
   ok('online play: searching players are paired and started by themselves, and never left waiting apart');
 
+  // ---- playing for coins
+  { const purse = async p => (await (await fetch(BASE + '/api/me', { headers: { cookie: p.cookie } })).json()), all = async () => (await Promise.all([a, b, c, e].map(purse))).map(x => x.coins);
+    let was = await all(); await d.no('search', { cap: 2, stake: 1000 }, 'coins');
+    await a.do('search', { cap: 2, stake: 100 }); await b.do('search', { cap: 2, stake: 50 }); await c.do('search', { cap: 2 }); await sleep(200); for (const p of [a, b, c]) assert.equal(p.room.seats.filter(Boolean).length, 1);
+    await b.do('leave'); await c.do('leave'); await b.do('search', { cap: 2, stake: 100 }); await until(() => a.room.g && b.room.g, 'staked game', 8000);
+    assert.equal(a.room.pot, 200); assert.deepEqual((await all()).slice(0, 2), [was[0] - 100, was[1] - 100]);
+    await b.do('leave'); await until(() => a.room.g.phase === 'over', 'won by staying'); assert.equal(a.room.pay, 100); assert.equal(a.room.g.result.kind, 'left'); assert.deepEqual((await all()).slice(0, 2), [was[0] + 100, was[1] - 100]); await a.no('again', {}, 'owner'); await a.do('leave');
+    ok('coins game: only the same amount is matched, both pay in, and whoever stays takes it all');
+    was = await all(); await Promise.all([a, b, c, e].map(p => p.do('search', { cap: 4, stake: 50 }))); await until(() => [a, b, c, e].every(p => p.room?.g), 'four for coins', 8000);
+    await a.do('leave'); await sleep(200); assert.equal(b.room.g.phase, 'play'); await b.do('leave'); await c.do('leave'); await until(() => e.room.g.phase === 'over', 'last one'); assert.deepEqual(await all(), [was[0] - 50, was[1] - 50, was[2] - 50, was[3] + 150]); await e.do('leave');
+    was = await all(); const r = await a.do('create', { cap: 2, opts: { target: 0, timer: 0 } }); await a.do('stake', { stake: 50 }); await a.no('bot', {}, 'nobots'); await b.do('join', { code: r.code }); await a.no('start', {}, 'agree'); await b.do('agree'); await a.do('stake', { stake: 100 }); await a.no('start', {}, 'agree'); await b.do('agree');
+    await a.do('start'); await until(() => b.room?.g, 'friends for coins'); await playOut([a, b]); const now = await all(); assert.equal(now[0] + now[1], was[0] + was[1]); assert.equal(Math.abs(now[0] - was[0]), 100); assert.equal(a.room.pay + b.room.pay, 0); await a.do('leave'); await b.do('leave');
+    ok('coins among friends: everyone must agree to the amount, the winner gets the pot, nothing appears or vanishes');
+    const ids = (await Promise.all([a, b, c, d, e].map(purse))).map(x => x.pid); assert.equal(new Set(ids).size, 5); assert.ok(ids.every(x => /^\d{7}$/.test(x))); await c.do('addfriend', { name: String(ids[4]) }); assert.ok(e.notes.some(n => n.k === 'friend')); await e.do('answer', { uid: c.uid, yes: false });
+    ok('every account has its own 7-digit ID, and friends can be added by it'); }
+
   // ---- public games and computers
   const q1 = await d.do('quick'), list = await e.do('public'); assert.ok(list.some(r => r.code === q1.code));
   const q2 = await e.do('quick'); assert.equal(q1.code, q2.code); ok('public game: listed, and quick play seats strangers together');
@@ -242,7 +258,7 @@ try {
   // ---- voice introductions
   const vr = await a.do('create', { cap: 2 }); await b.do('join', { code: vr.code }); await a.no('sig', { to: b.uid, data: {} }, 'bad');
   await a.do('voice', { on: true }); await b.do('voice', { on: true }); await a.do('sig', { to: b.uid, data: { hi: 1 } });
-  await until(() => b.raw.some(x => x.includes('"t":"sig"')), 'voice signal'); await c.no('sig', { to: b.uid, data: {} }, 'noroom'); await a.do('leave'); await b.do('leave');
+  await until(() => b.raw.some(x => x.includes('"t":"sig"')), 'voice signal'); b.raw = []; c.raw = []; a.ws.send(JSON.stringify({ t: 'vox', to: [b.uid, c.uid], d: 'AAAA' })); await until(() => b.raw.some(x => x.includes('"t":"vox"')), 'voice through the server'); assert.ok(!c.raw.some(x => x.includes('vox'))); await c.no('sig', { to: b.uid, data: {} }, 'noroom'); await a.do('leave'); await b.do('leave');
   ok('voice chat connects only people in the same room who switched it on');
 
   // ---- turn clock
