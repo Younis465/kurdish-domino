@@ -70,6 +70,7 @@ const SCREENS = {
   },
   dama() {
     return page(t('dama'), `<button class="slab gold wide" data-act="search" data-game="dama">${ic('globe')}<span><b>${t('damaFind')}</b><small>${t('onlineSub')}</small></span></button>
+      <button class="slab blue wide" data-act="open" data-v="damaSolo">${ic('bot')}<span><b>${t('solo')}</b><small>${t('soloSub')}</small></span></button>
       <button class="slab red wide" data-act="damaRoom">${ic('plus')}<span><b>${t('damaRoom')}</b><small>${t('createSub')}</small></span></button>
       <button class="slab green wide" data-act="open" data-v="join">${ic('key')}<span><b>${t('join')}</b><small>${t('joinSub')}</small></span></button>
       <section class="panel"><h2>${t('damaRules')}</h2><ol class="how">${[1, 2, 3, 4, 5].map(i => `<li>${t('d' + i)}</li>`).join('')}</ol></section>`);
@@ -92,6 +93,7 @@ const SCREENS = {
   create() { return page(t('create'), `<div class="panel">${field(t('players'), chips('cap', [2, 3, 4].map(n => [n, num(n)]), G.cap, 'cap0'))}${optionFields(G.opts, { cap: G.cap })}</div>${btn('create', t('create'), 'gold big')}`); },
   join() { return page(t('join'), `<form class="panel mid" data-form="join"><label>${t('enterCode')}<input id="j-code" class="codein" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="off" required></label><button class="btn green big">${t('go')}</button></form>`); },
   solo() { const s = G.solo; return page(t('solo'), `<div class="panel">${field(t('bots'), chips('bots', [1, 2, 3].map(n => [n, num(n)]), s.bots, 'solo0'))}${field(t('level'), chips('level', ['easy', 'medium', 'hard'].map(l => [l, t(l)]), s.level, 'solo0'))}${optionFields(G.opts, { cap: s.bots + 1 })}</div>${btn('solo', t('start'), 'gold big')}`); },
+  damaSolo() { return page(t('dama'), `<h2 class="center">${t('solo')}</h2><div class="panel">${field(t('level'), chips('level', ['easy', 'medium', 'hard'].map(l => [l, t(l)]), G.solo.level, 'solo0'))}${field(t('timer'), chips('timer', [0, 20, 30, 45, 60].map(n => [n, n ? t('sec', num(n)) : t('noTimer')]), G.opts.timer))}</div>${btn('damaSolo', t('start'), 'gold big')}`); },
   friends() {
     loadFriends();
     return page(t('friends'), `<form class="panel line" data-form="friend"><label class="grow">${t('friendName')}<input id="fr-name" maxlength="16" autocomplete="off" required></label><button class="btn green">${t('add')}</button></form><div id="notes">${notesHtml()}</div><ul class="list" id="fl"><li class="empty">${t('loading')}</li></ul><div class="duo">${btn('shareSite', ic('wa') + t('whatsapp'), 'green')}</div>`);
@@ -176,10 +178,11 @@ function searching() { // looking for someone, anywhere, who also pressed Play O
 function lobby() {
   if (G.room.match) return searching();
   const r = G.room, own = isOwner(), n = r.seats.filter(Boolean).length;
-  const seat = (s, i) => s ? `<li class="seat ${r.opts.teams && r.cap === 4 ? 'tm' + i % 2 : ''}">${face(s, 'l', s.uid === r.owner ? `<span class="crown">${ic('crown')}</span>` : '')}<b>${esc(s.name)}</b><small>${s.bot ? t(s.bot) : s.uid === G.me.uid ? t('you') : s.on ? '' : t('away')}</small>${own && s.uid !== G.me.uid ? `<button class="round sm x" data-act="kick" data-v="${i}" aria-label="${t('remove')}">${ic('x')}</button>` : ''}${own && r.cap > 2 ? `<button class="round sm sw" data-act="swap" data-v="${i}" aria-label="${t('swap')}">${ic('swap')}</button>` : ''}</li>`
+  const seat = (s, i) => s ? `<li class="seat ${r.opts.teams && r.cap === 4 ? 'tm' + i % 2 : ''}">${face(s, 'l', (s.uid === r.owner ? `<span class="crown">${ic('crown')}</span>` : '') + (s.mic ? `<span class="mk">${ic('mic')}</span>` : ''))}<b>${esc(s.name)}</b><small>${s.bot ? t(s.bot) : s.uid === G.me.uid ? t('you') : s.on ? '' : t('away')}</small>${own && s.uid !== G.me.uid ? `<button class="round sm x" data-act="kick" data-v="${i}" aria-label="${t('remove')}">${ic('x')}</button>` : ''}${own && r.cap > 2 ? `<button class="round sm sw" data-act="swap" data-v="${i}" aria-label="${t('swap')}">${ic('swap')}</button>` : ''}</li>`
     : `<li class="seat free"><span class="face l"><span class="pic up">${ic('people')}</span></span><b>${t('seatFree')}</b>${own && r.game !== 'dama' ? `<button class="link" data-act="addBot">${t('addBot')}</button>` : ''}</li>`;
   return `<main class="page lobby"><header class="bar"><button class="round" data-act="leave" aria-label="${t('leaveRoom')}">${ic('door', 'flip')}</button><h1>${r.game === 'dama' ? t('dama') : t('room')}</h1><button class="round" data-act="chat" aria-label="${t('chat')}">${ic('chat')}${G.unread ? `<em>${num(G.unread)}</em>` : ''}</button></header><div class="body">
     <section class="panel mid ticket"><span>${t('roomCode')}</span><strong>${code(r.code)}</strong><div class="duo"><a class="btn green" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(shareText())}">${ic('wa')}${t('whatsapp')}</a>${btn('copy', ic('copy') + t('copy'), 'blue')}${navigator.share ? btn('share', ic('share') + t('share'), 'blue') : ''}${btn('inviteList', ic('people') + t('invite'), 'red')}</div></section>
+    ${btn('voice', ic(V.inVoice() ? 'mic' : 'micoff') + t(V.inVoice() ? 'micClose' : 'micOpen'), V.inVoice() ? 'green' : 'blue')}
     <ul class="seats c${r.cap}">${r.seats.map(seat).join('')}</ul>
     ${own ? `<p class="center">${r.fullAt ? `<span data-left="${r.fullAt}" data-tpl="autoStart"></span>` : n < 2 ? t('waitPlayers') : r.stake && r.seats.some(s => s && s.uid !== r.owner && !r.agreed.includes(s.uid)) ? t('waitAgree') : ''}</p>${btn('start', t('start'), 'gold big', n < 2 ? 'disabled' : '')}` : `<p class="callout center">${r.fullAt ? `<span data-left="${r.fullAt}" data-tpl="autoStart"></span>` : t('waitOwner')}</p>`}
     ${own ? `<section class="panel">${field(t('stake'), stakeChips(r.stake, 'stake'), r.stake ? t('pot', num(r.stake * n)) : '')}</section>` : r.stake ? `<section class="panel mid"><p class="won">${coin}${num(r.stake)}</p><p>${t('pot', num(r.stake * n))}</p>${r.agreed.includes(G.me.uid) ? `<p class="note">${t('agreed')}</p>` : btn('agree', t('agree', num(r.stake)), 'green big')}</section>` : ''}
@@ -356,11 +359,11 @@ const A = {
   lang(d) { keepAuth(); setLang(d.v); mem.set('lang', d.v); render(); },
   opt(d) { const v = val(d.v); if (G.room) return go('opts', { opts: { [d.k]: v } }); G.opts[d.k] = v; mem.set('opts', G.opts); render(); },
   cap0(d) { G.cap = +d.v; render(); }, cap: d => go('cap', { cap: +d.v }), solo0(d) { G.solo[d.k] = val(d.v); mem.set('solo', G.solo); render(); }, span(d) { G.span = d.v; render(); },
-  create: () => go('create', { cap: G.cap, opts: G.opts }), solo: () => go('solo', { ...G.solo, opts: G.opts }), damaRoom: () => go('create', { game: 'dama', opts: G.opts }),
+  create: () => go('create', { cap: G.cap, opts: G.opts }), solo: () => go('solo', { ...G.solo, opts: G.opts }), damaSolo: () => go('solo', { game: 'dama', level: G.solo.level, opts: G.opts }), damaRoom: () => go('create', { game: 'dama', opts: G.opts }),
   search(d) { if (d?.act === 'search') G.findGame = d.game || 'domino'; const f = G.findGame === 'dama' ? { ...G.find, cap: 2 } : G.find; if (G.me.coins < f.stake) f.stake = G.find.stake = 0; modal(`${shut()}${G.findGame === 'dama' ? `<h2>${t('dama')}</h2>` : `<h2>${t('howMany')}</h2><div class="sizes">${[2, 4].map(k => `<button class="slab ${k === 2 ? 'gold' : 'green'}" data-act="findCap" data-v="${k}" aria-pressed="${f.cap === k}"><span class="dots">${ic('person').repeat(k)}</span><b>${t('nPlayers', num(k))}</b></button>`).join('')}</div>`}
     <b>${t('stake')}</b>${stakeChips(f.stake, 'findStake')}<p class="note">${f.stake ? t('pot', num(f.stake * f.cap)) : `${t('myCoins')}: ${num(G.me.coins)}`}</p>${btn('searchFor', ic('globe') + t('find'), 'red big')}`); G.modal = 'size'; },
   findCap(d) { G.find.cap = +d.v; mem.set('find', G.find); A.search(); }, findStake(d) { G.find.stake = +d.v; mem.set('find', G.find); A.search(); },
-  async searchFor() { closeModal(); await go('search', { ...G.find, game: G.findGame }); }, async searchSolo() { if (await go('leave')) open('solo'); },
+  async searchFor() { closeModal(); await go('search', { ...G.find, game: G.findGame }); }, async searchSolo() { const to = G.room?.game === 'dama' ? 'damaSolo' : 'solo'; if (await go('leave')) open(to); },
   joinCode: d => enter(d.v), start: () => go('start'), kick: d => go('kick', { seat: +d.v }), addBot: () => { modal(`${shut()}<h2>${t('level')}</h2><div class="col">${['easy', 'medium', 'hard'].map((l, i) => btn('addBotGo', t(l), ['green', 'gold', 'red'][i] + ' big', `data-v="${l}"`)).join('')}</div>`); },
   addBotGo(d) { closeModal(); go('bot', { level: d.v }); },
   swap(d) { const n = G.room.cap, a = +d.v; go('swap', { a, b: (a + 1) % n }); },
@@ -391,8 +394,11 @@ const A = {
   mute(d) { G.muted.has(d.v) ? G.muted.delete(d.v) : G.muted.add(d.v); mem.set('muted', [...G.muted]); if ($('#lines')) drawLines(); else A.player(d); }, async report(d) { if (await go('report', { line: d.v })) toast(t('reported')); },
   async voice() {
     if (V.inVoice()) { V.leave(); await go('voice', { on: false }); return toast(t('voiceOff')); }
-    try { await V.join(); } catch { return toast(t('voiceNo'), true); }
-    if (await go('voice', { on: true })) toast(t('voiceOn')); else V.leave();
+    if (G.micBusy) return; G.micBusy = true; // a second tap while the phone still asks
+    try {
+      try { await V.join(); } catch (e) { return toast(t({ NotFoundError: 'voiceNone', NotReadableError: 'voiceBusy', AbortError: 'voiceBusy', NotSupportedError: 'voiceOld' }[e.name] || (navigator.userAgent.includes('KurdishDominoApp') ? 'voiceApp' : 'voiceNo')), true); }
+      if (!await go('voice', { on: true })) V.leave(); else if (V.inVoice()) toast(t('voiceOn'));
+    } finally { G.micBusy = false; }
   },
   musicBox() { const s = S.snd; G.modal = 'music'; modal(`${shut()}<h2>${t('music')}</h2>${chips('music', [[true, t('on')], [false, t('off')]], s.music, 'snd')}<input type="range" min="0" max="1" step="0.05" value="${s.mvol}" data-range="mvol" aria-label="${t('volume')}">${chips('track', [['yt', t(S.snd.yt ? 'tr_yt' : 'tr_zak')], ['own', t('tr_own')], ['game', t('tr_game')]], s.track, 'track')}<input type="file" id="song" accept="audio/*" class="hide">${s.track === 'yt' ? `<form class="line" data-form="yt"><label class="grow">${t('ytPaste')}<input id="yt-url" dir="ltr" inputmode="url" autocomplete="off" required></label><button class="btn green">${t('ok')}</button></form><small>${t('ytNote')}</small>` : ''}<h2>${t('sounds')}</h2>${chips('sfx', [[true, t('on')], [false, t('off')]], s.sfx, 'snd')}<input type="range" min="0" max="1" step="0.05" value="${s.svol}" data-range="svol" aria-label="${t('volume')}">`); },
   snd(d) { S.set({ [d.k]: val(d.v) }); G.modal === 'music' ? A.musicBox() : render(); }, track(d) { if (d.v === 'own') return $('#song').click(); S.set({ track: d.v, music: true }); G.modal === 'music' ? A.musicBox() : render(); },
