@@ -225,6 +225,13 @@ try {
   { const five = [a, b, c, d, e]; await Promise.all(five.map(p => p.do('search', { cap: 4 }))); await until(() => five.filter(p => p.room?.fullAt).length === 4, 'four of five');
     const last = five.find(p => !p.room.fullAt), out = five.find(p => p !== last); await out.do('leave'); await until(() => five.every(p => p === out || p.room?.g), 'the fifth takes the free seat', 8000); for (const p of five) if (p !== out) await p.do('leave'); }
   ok('online play for 2 or for 4, never mixed');
+  for (const cap of [2, 4]) { // draw game and all fives
+    await a.do('search', { cap, mode: 'fives' }); await b.do('search', { cap, mode: 'draw' }); await c.do('search', { cap }); await d.do('search', { cap, mode: 'block' }); await sleep(300);
+    assert.equal(a.room.opts.mode, 'fives'); assert.equal(a.room.seats.filter(Boolean).length, 1, 'fives and draw are kept apart'); assert.ok([b, c, d].every(p => p.room.opts.mode === 'draw')); assert.equal(c.room.code, b.room.code); // an older phone names no game: draw
+    for (const p of [b, c, d]) await p.do('leave'); const more = cap === 2 ? [e] : [b, c, e]; for (const p of more) await p.do('search', { cap, mode: 'fives' });
+    await until(() => [a, ...more].every(p => p.room?.g && p.room.code === a.room.code), 'all fives matched', 8000); assert.equal(a.room.g.mode, 'fives'); assert.equal(a.room.g.n, cap); for (const p of [a, ...more]) await p.do('leave');
+  }
+  ok('online play: draw game or all fives, only with others who chose the same');
   ok('online play: searching players are paired and started by themselves, and never left waiting apart');
 
   // ---- dama
@@ -251,7 +258,7 @@ try {
     was = await all(); const r = await a.do('create', { cap: 2, opts: { target: 0, timer: 0 } }); await a.do('stake', { stake: 50 }); await a.no('bot', {}, 'nobots'); await b.do('join', { code: r.code }); await a.no('start', {}, 'agree'); await b.do('agree'); await a.do('stake', { stake: 100 }); await a.no('start', {}, 'agree'); await b.do('agree');
     await a.do('start'); await until(() => b.room?.g, 'friends for coins'); await playOut([a, b]); const now = await all(); assert.equal(now[0] + now[1], was[0] + was[1]); assert.equal(Math.abs(now[0] - was[0]), 100); assert.equal(a.room.pay + b.room.pay, 0); await a.do('leave'); await b.do('leave');
     ok('coins among friends: everyone must agree to the amount, the winner gets the pot, nothing appears or vanishes');
-    const ids = (await Promise.all([a, b, c, d, e].map(purse))).map(x => x.pid); assert.equal(new Set(ids).size, 5); assert.ok(ids.every(x => /^\d{7}$/.test(x))); await c.do('addfriend', { name: String(ids[4]) }); assert.ok(e.notes.some(n => n.k === 'friend')); await e.do('answer', { uid: c.uid, yes: false });
+    const ids = (await Promise.all([a, b, c, d, e].map(purse))).map(x => x.pid); assert.equal(new Set(ids).size, 5); assert.ok(ids.every(x => /^\d{7}$/.test(x))); await c.do('addfriend', { name: String(ids[4]) }); await until(() => e.notes.some(n => n.k === 'friend'), 'friend request by ID'); await e.do('answer', { uid: c.uid, yes: false });
     ok('every account has its own 7-digit ID, and friends can be added by it'); }
 
   // ---- public games and computers
