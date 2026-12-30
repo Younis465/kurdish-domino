@@ -408,7 +408,7 @@ export class Hub extends DurableObject {
     r.state = 'play'; r.fullAt = null; r.recorded = false; r.pay = null;
     r.ranked = seats.filter(s => s.uid).length >= 2;
     r.best = seats.map(() => 0);
-    if (r.game === 'dama' && (seats.length !== 2 || seats.some(s => s.bot))) throw 'few';
+    if (r.game === 'dama' && (seats.length !== 2 || (seats.some(s => s.bot) && !r.solo))) throw 'few';
     r.g = r.game === 'dama' ? D.newGame() : E.newMatch({ ...r.opts, n: seats.length });
     this.changed(r);
     for (const s of seats) if (s.uid) this.presence(s.uid);
@@ -483,7 +483,7 @@ export class Hub extends DurableObject {
   }
   step(r) { // when the game itself moves next
     const g = r.g;
-    if (r.game === 'dama') return this.deadline(r) ?? Infinity;
+    if (r.game === 'dama') return r.seats[g.turn].bot ? r.turnAt + 1300 : this.deadline(r) ?? Infinity;
     if (g.phase === 'roundEnd') return r.turnAt + 14000;
     const s = r.seats[g.turn];
     if (E.mustPass(g, g.turn)) return r.turnAt + 1500;
@@ -519,7 +519,7 @@ export class Hub extends DurableObject {
     const gone = (r.pot || r.game === 'dama') && r.seats.find(s => s.uid && !s.left && s.off && s.off + GONE <= now + 5);
     if (gone) return this.leave(r, gone.uid); // playing for coins: away too long is the same as leaving
     if (this.step(r) > now + 5) return;
-    if (r.game === 'dama') { D.play(g, g.turn, D.best(g)); g.ev.auto = true; return this.changed(r); }
+    if (r.game === 'dama') { const { bot } = r.seats[g.turn]; D.play(g, g.turn, bot ? D.choose(g, bot) : D.best(g)); if (!bot) g.ev.auto = true; return this.changed(r); }
     if (g.phase === 'roundEnd') { E.startRound(g); return this.changed(r); }
     const p = g.turn, s = r.seats[p];
     const m = chooseMove(g, p, s.bot || 'medium');
@@ -551,7 +551,7 @@ const ACTIONS = {
   // rooms
   create(uid, m) { const r = this.create(uid, { pub: !!m.pub, cap: m.game === 'dama' ? 2 : int(m.cap, 2, 4, 4), opts: m.opts, game: pick(m.game, GAMES, 'domino') }); this.save(r); this.show(r); this.presence(uid); return { code: r.code }; },
   solo(uid, m) {
-    const k = int(m.bots, 1, 3, 1), r = this.create(uid, { cap: k + 1, opts: m.opts, solo: true });
+    const game = pick(m.game, GAMES, 'domino'), k = game === 'dama' ? 1 : int(m.bots, 1, 3, 1), r = this.create(uid, { cap: k + 1, opts: m.opts, solo: true, game });
     for (let i = 0; i < k; i++) this.seatBot(r, pick(m.level, LEVELS, 'medium'));
     this.start(r);
   },
