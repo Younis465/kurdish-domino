@@ -21,16 +21,12 @@ Settings → بەڕێوەبردنی سکاڵاکان, where reported messages ar
 
 ## Let players sign in with Google
 
-Players can always play as a guest, or register with a name and password. The Google button appears once you add your own Google keys (free):
+Players register with only a name and password; no email is asked for. The Google button appears once you add your own Google keys (free):
 
 1. At console.cloud.google.com create a project, then set up the Google sign-in (OAuth) screen: choose *External*, and publish it.
 2. Create an *OAuth client ID* of type *Web application*. As the authorised redirect address enter your game's address followed by `/api/google/done`,
    for example `https://kurdish-domino.YOUR-ACCOUNT.workers.dev/api/google/done`.
 3. In Cloudflare open the game's *Settings -> Variables and Secrets* and add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, both as type *Secret*.
-
-## Guests
-
-Anyone can play at once by typing a name: no email and no password. A guest account lives on that one device until the player adds a password (Settings or Profile), which keeps the same coins, tables and friends. Guests cannot play for coins until then.
 
 ## Update it
 
