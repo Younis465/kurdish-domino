@@ -44,8 +44,8 @@ export class Hub extends DurableObject {
     try { this.sql.exec("ALTER TABLE users ADD COLUMN owned TEXT NOT NULL DEFAULT ''"); } catch {}
     try { this.sql.exec('ALTER TABLE users ADD COLUMN gift INTEGER NOT NULL DEFAULT 0'); } catch {}
     this.sql.exec('CREATE UNIQUE INDEX IF NOT EXISTS u_google ON users(google)');
-    // every account has a number of its own; an address, if it was made while Gmail was asked for; and guest=1 while it has no password
-    for (const c of ['pid INTEGER', 'mail TEXT', 'guest INTEGER NOT NULL DEFAULT 0']) try { this.sql.exec('ALTER TABLE users ADD COLUMN ' + c); } catch {}
+    // every account has a number of its own; and an address, if it was made while Gmail was asked for
+    for (const c of ['pid INTEGER', 'mail TEXT']) try { this.sql.exec('ALTER TABLE users ADD COLUMN ' + c); } catch {}
     this.sql.exec(`CREATE UNIQUE INDEX IF NOT EXISTS u_pid ON users(pid); CREATE UNIQUE INDEX IF NOT EXISTS u_mail ON users(mail);
       CREATE TABLE IF NOT EXISTS voices(id TEXT PRIMARY KEY, data TEXT, v INTEGER);
       CREATE TABLE IF NOT EXISTS done(what TEXT PRIMARY KEY);`);
@@ -105,7 +105,6 @@ export class Hub extends DurableObject {
       if (p === '/api/me' && req.method === 'GET') {
         const u = await this.session(req);
         const headers = { 'cache-control': 'no-store' };
-        if (u?.guest) { const t = this.cookie(req); this.sql.exec('UPDATE sessions SET exp=? WHERE hash=?', Date.now() + 180 * DAY, await sha(t)); headers['set-cookie'] = this.setCookie(t, 180 * 86400, url); } // a guest cannot sign in again, so a visit keeps the account alive
         return Response.json({ ...(u && this.me(u)), google: this.google() }, { headers });
       }
       if (p === '/api/google' && req.method === 'GET') return this.googleStart(url);
@@ -114,14 +113,11 @@ export class Hub extends DurableObject {
       const raw = await req.text();
       if (raw.length > 4000) throw 'big';
       const b = JSON.parse(raw || '{}');
-      if (p === '/api/guest') return await this.guest(b, ip, url);
-      if (p === '/api/secure') return await this.secure(req, b);
       if (p === '/api/register') return await this.register(b, ip, url);
       if (p === '/api/login') return await this.login(b, ip, url);
       if (p === '/api/reset') return await this.reset(b, ip, url);
       if (p === '/api/logout') {
-        const t = this.cookie(req), u = await this.session(req);
-        if (u?.guest) this.sql.exec('UPDATE users SET key=NULL WHERE id=? AND guest=1', u.id); // nobody can return to it: the name is free again
+        const t = this.cookie(req);
         if (t) this.sql.exec('DELETE FROM sessions WHERE hash=?', await sha(t));
         return Response.json({}, { headers: { 'set-cookie': this.setCookie('', 0, url) } });
       }
@@ -150,30 +146,6 @@ export class Hub extends DurableObject {
   }
   password(pw) { if (typeof pw !== 'string' || pw.length < 6 || pw.length > 100) throw 'password'; return pw; }
   newRecovery() { return Array.from({ length: 12 }, () => E.secureRandom(10)).join(''); }
-  // Playing at once: only a name. The account lives on this phone until a password is added.
-  async guest(b, ip, url) {
-    if (this.limited('gs' + ip, 40, 60 * MIN)) throw 'slow';
-    const name = cleanName(b.name), key = name && nameKey(name);
-    if (!key) throw 'name';
-    this.sql.exec('UPDATE users SET key=NULL WHERE guest=1 AND key=? AND seen<?', key, Date.now() - 180 * DAY); // names of guests long gone
-    if (this.one('SELECT 1 x FROM users WHERE key=?', key)) throw 'taken';
-    const id = token(8);
-    this.sql.exec('INSERT INTO users(id,name,key,pass,salt,rec,avatar,created,admin,seen,guest) VALUES(?,?,?,?,?,?,?,?,0,?,1)',
-      id, name, key, '', '', '', JSON.stringify(this.avatar(b.avatar)), Date.now(), Date.now());
-    this.number(id);
-    return this.startSession(this.user(id), url);
-  }
-  // A guest adds a password: the same account, with its coins, tables and friends, can now be opened anywhere.
-  async secure(req, b) {
-    const u = await this.session(req);
-    if (!u?.guest) throw 'bad';
-    if (this.limited('sec' + u.id, 10, 60 * MIN)) throw 'slow';
-    const pw = this.password(b.pass), salt = token(16), code = this.newRecovery();
-    const pass = await hashPassword(pw, salt), rec = await sha(salt + code);
-    if (!this.user(u.id)?.guest) throw 'bad'; // pressed twice
-    this.sql.exec('UPDATE users SET pass=?,salt=?,rec=?,guest=0 WHERE id=?', pass, salt, rec, u.id);
-    return Response.json({ me: this.me(this.user(u.id)), recovery: code });
-  }
   async register(b, ip, url) {
     if (this.limited('reg' + ip, 30, 60 * MIN)) throw 'slow';
     const name = cleanName(b.name);
@@ -183,7 +155,7 @@ export class Hub extends DurableObject {
     const id = token(8), salt = token(16), code = this.newRecovery();
     const pass = await hashPassword(pw, salt), rec = await sha(salt + code);
     if (this.one('SELECT 1 x FROM users WHERE key=?', key)) throw 'taken'; // someone may have finished first
-    const first = this.one('SELECT COUNT(*) n FROM users WHERE guest=0').n === 0;
+    const first = this.one('SELECT COUNT(*) n FROM users').n === 0;
     this.sql.exec('INSERT INTO users(id,name,key,pass,salt,rec,avatar,created,admin,seen) VALUES(?,?,?,?,?,?,?,?,?,?)',
       id, name, key, pass, salt, rec, JSON.stringify(this.avatar(b.avatar)), Date.now(), first ? 1 : 0, Date.now());
     this.number(id);
@@ -236,7 +208,7 @@ export class Hub extends DurableObject {
       const base = cleanName([...String(who.given_name || who.name || '')].slice(0, 11).join('')) || 'یاریزان';
       let name = base;
       while (this.one('SELECT 1 x FROM users WHERE key=?', nameKey(name))) name = base + (10 + E.secureRandom(9990));
-      const id = token(8), first = this.one('SELECT COUNT(*) n FROM users WHERE guest=0').n === 0;
+      const id = token(8), first = this.one('SELECT COUNT(*) n FROM users').n === 0;
       this.sql.exec('INSERT INTO users(id,name,key,pass,salt,rec,avatar,created,admin,seen,google) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
         id, name, nameKey(name), '', '', '', JSON.stringify(this.avatar({ k: 'c' })), Date.now(), first ? 1 : 0, Date.now(), String(who.sub));
       this.number(id); u = this.user(id);
@@ -265,7 +237,7 @@ export class Hub extends DurableObject {
       headers: { 'content-type': type, 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" },
     });
   }
-  me(u) { return { ...this.pub(u), admin: !!u.admin, guest: !!u.guest, pid: u.pid, coins: u.coins, giftAt: Math.max(u.gift, u.created) + GIFT_EVERY, owned: u.owned ? u.owned.split(',') : [], ...this.one('SELECT COALESCE(SUM(win),0) wins, COALESCE(SUM(points),0) points FROM results WHERE uid=?', u.id) }; }
+  me(u) { return { ...this.pub(u), admin: !!u.admin, pid: u.pid, coins: u.coins, giftAt: Math.max(u.gift, u.created) + GIFT_EVERY, owned: u.owned ? u.owned.split(',') : [], ...this.one('SELECT COALESCE(SUM(win),0) wins, COALESCE(SUM(points),0) points FROM results WHERE uid=?', u.id) }; }
 
   // ---------- live connection
   async openSocket(req) {
@@ -426,7 +398,6 @@ export class Hub extends DurableObject {
     if (seats.length < 2) throw 'few';
     if (r.stake) {
       if (seats.some(s => s.bot)) throw 'nobots';
-      if (!r.match && seats.some(s => this.user(s.uid).guest)) throw 'guests';
       if (!r.match && seats.some(s => s.uid !== r.owner && !r.agreed.includes(s.uid))) throw 'agree';
       const poor = seats.filter(s => this.user(s.uid).coins < r.stake);
       if (poor.length) { if (!r.match) throw 'poor'; for (const s of poor) this.leave(r, s.uid); return; }
@@ -588,7 +559,7 @@ const ACTIONS = {
   search(uid, m) {
     const at = this.rooms.get(this.at.get(uid));
     if (at) { if (at.match) return; throw 'inroom'; }
-    const stake = pick(m.stake, STAKES, 0); if (stake && this.user(uid).guest) throw 'guest'; if (this.user(uid).coins < stake) throw 'coins';
+    const stake = pick(m.stake, STAKES, 0); if (this.user(uid).coins < stake) throw 'coins';
     const r = this.create(uid, { cap: m.cap === 4 && m.game !== 'dama' ? 4 : 2, match: true, stake, game: pick(m.game, GAMES, 'domino') }); this.save(r); this.show(r); this.presence(uid); this.pairUp();
   },
   quick(uid) {
@@ -607,14 +578,12 @@ const ACTIONS = {
   stake(uid, m) { // friends playing for coins: each of them has to say yes to the amount
     const r = this.owned(uid, 'lobby'), v = pick(m.stake, STAKES, 0);
     if (r.solo || r.pub) throw 'bad';
-    if (v && this.user(uid).guest) throw 'guest';
     if (v && r.seats.some(s => s?.bot)) throw 'nobots';
     if (this.user(uid).coins < v) throw 'coins';
     r.stake = v; r.agreed = []; this.save(r); this.show(r);
   },
   agree(uid) {
     const r = this.room(uid); if (r.state !== 'lobby' || !r.stake) throw 'bad';
-    if (this.user(uid).guest) throw 'guest';
     if (this.user(uid).coins < r.stake) throw 'coins';
     if (!r.agreed.includes(uid)) r.agreed.push(uid); this.save(r); this.show(r);
   },
