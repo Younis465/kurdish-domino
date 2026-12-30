@@ -74,6 +74,31 @@ export function best(g) { // a sensible move for someone whose time has run out
   }
   return top.path;
 }
+// The computer's move. Easy often plays anything, medium looks one reply ahead, hard looks as far as its fixed amount of work allows.
+export function choose(g, level, work = 5000) {
+  const ms = legal(g, g.turn); if (ms.length === 1) return ms[0].path;
+  if (level === 'easy' && secureRandom(100) < 60) return ms[secureRandom(ms.length)].path;
+  if (level !== 'hard') return best(g);
+  const other = c => (c === 'w' ? 'b' : 'w'), me = colourOf(g, g.turn), them = other(me), ahead = worth(g.board, me) > .5; let left = work;
+  const search = (b, c, depth, lo, hi) => {
+    if (left-- <= 0) return null;
+    const list = movesOn(b, c); if (!list.length) return -90 - depth; // lost, the later the better
+    if (depth <= 0 && (!list[0].caps.length || depth < -6)) return worth(b, c); // never stop in the middle of an exchange
+    for (const m of list) { const v = search(apply(b, m), other(c), depth - 1, -hi, -lo); if (v === null) return null; if (-v > lo) lo = -v; if (lo >= hi) break; }
+    return lo;
+  };
+  let order = ms.map(m => ({ path: m.path, b: apply(g.board, m), v: secureRandom(100) / 1e4 })), top = null;
+  for (let depth = 1; depth < 9; depth++) {
+    let lo = -999; const done = [];
+    for (const m of order) {
+      const v = search(m.b, them, depth, -999, -lo); if (v === null) break;
+      const s = -v - (ahead && g.seen[m.b + them] ? .6 : 0); done.push({ ...m, v: s }); if (s > lo) lo = s; // when winning, do not go round in circles
+    }
+    if (done.length < order.length) { if (!top) top = done.sort((a, b) => b.v - a.v)[0]; break; }
+    order = done.sort((a, b) => b.v - a.v); top = order[0]; if (Math.abs(top.v) > 80) break;
+  }
+  return top?.path || best(g);
+}
 export function viewFor(g, p) {
   return { k: g.k, n: 2, mode: g.mode, target: 0, teams: false, round: 1, scores: g.scores, phase: g.phase, white: g.white, turn: g.turn, board: g.board, seq: g.seq, last: g.last, result: g.result, champion: g.champion, ev: g.ev, legal: legal(g, p) };
 }
