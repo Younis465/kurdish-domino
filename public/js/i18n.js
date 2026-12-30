@@ -45,6 +45,7 @@ const T = {
   micOpen: ['مایکەکەت بکەرەوە', 'Turn on your microphone', 'شغّل الميكروفون'], micClose: ['مایکەکەت کراوەیە', 'Your microphone is on', 'الميكروفون يعمل'],
   voiceApp: ['ڕێگە بە مایک بدە: ڕێکخستنەکانی مۆبایل، ئەپەکان، ئەم یارییە، مۆڵەتەکان، مایک.', 'Allow the microphone: phone settings, Apps, this game, Permissions, Microphone.', 'اسمح بالميكروفون: إعدادات الهاتف، التطبيقات، هذه اللعبة، الأذونات، الميكروفون.'],
   voiceNone: ['هیچ مایکێک نەدۆزرایەوە', 'No microphone was found', 'لم يُعثر على ميكروفون'], voiceBusy: ['ئەپێکی تر مایکەکە بەکاردەهێنێت. دایبخە و دووبارە هەوڵ بدە.', 'Another app is using the microphone. Close it and try again.', 'تطبيق آخر يستخدم الميكروفون. أغلقه وحاول مجدداً.'],
+  drawGame: ['یاریی هەڵگرتن', 'Draw Game', 'لعبة السحب'], whichGame: ['کام یاری؟', 'Which game?', 'أي لعبة؟'],
   voiceOld: ['ئەم وێبگەڕە مایکی نییە. یارییەکە لە Chrome یان Safari بکەرەوە.', 'This browser cannot use the microphone. Open the game in Chrome or Safari.', 'هذا المتصفح لا يدعم الميكروفون. افتح اللعبة في Chrome أو Safari.'],
   q1: ['سڵاو', 'Hello', 'سلام'], q2: ['زۆر باش', 'Well done', 'أحسنت'], q3: ['یارییەکی خۆش', 'Good game', 'لعبة جميلة'], q4: ['پیرۆزە', 'Congratulations', 'مبروك'], q5: ['جارێکی تر', 'Once more', 'مرة أخرى'], q6: ['دەی خێرا بە', 'Come on, hurry', 'هيا أسرع'],
   // friends

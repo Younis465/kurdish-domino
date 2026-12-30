@@ -14,6 +14,7 @@ import { token, sha, hashPassword, same, cleanName, nameKey, digits } from './au
 
 const DAY = 864e5, MIN = 6e4, GONE = 90000;
 const GAMES = ['domino', 'dama'];
+const ONLINE = ['draw', 'fives']; // the two games offered for online play
 const BOT_NAMES = ['شێرکۆ', 'هێمن', 'ڕۆژین', 'دلێر', 'شیلان', 'کاروان'];
 const LEVELS = ['easy', 'medium', 'hard'];
 const pick = (v, list, d) => (list.includes(v) ? v : d);
@@ -352,10 +353,10 @@ export class Hub extends DurableObject {
     this.save(r); this.show(r); this.presence(uid);
     return r;
   }
-  // Online play: people searching for the same size of table (2 or 4) are brought to one table, however they came to be waiting.
+  // Online play: people searching for the same game (draw or all fives) and the same size of table (2 or 4) are brought to one table, however they came to be waiting.
   pairUp() {
-    for (const game of GAMES) for (const cap of [2, 4]) for (const stake of STAKES) {
-      const wait = [...this.rooms.values()].filter(r => r.match && (r.game || 'domino') === game && r.cap === cap && (r.stake || 0) === stake && r.state === 'lobby' && r.seats.includes(null) && this.anyone(r)).sort((a, b) => a.made - b.made);
+    for (const game of GAMES) for (const mode of ONLINE) for (const cap of [2, 4]) for (const stake of STAKES) {
+      const wait = [...this.rooms.values()].filter(r => r.match && (r.game || 'domino') === game && r.opts.mode === mode && r.cap === cap && (r.stake || 0) === stake && r.state === 'lobby' && r.seats.includes(null) && this.anyone(r)).sort((a, b) => a.made - b.made);
       wait.forEach((r, i) => {
         const moved = [];
         for (const from of wait.slice(i + 1)) for (const s of [...from.seats]) {
@@ -560,7 +561,7 @@ const ACTIONS = {
     const at = this.rooms.get(this.at.get(uid));
     if (at) { if (at.match) return; throw 'inroom'; }
     const stake = pick(m.stake, STAKES, 0); if (this.user(uid).coins < stake) throw 'coins';
-    const r = this.create(uid, { cap: m.cap === 4 && m.game !== 'dama' ? 4 : 2, match: true, stake, game: pick(m.game, GAMES, 'domino') }); this.save(r); this.show(r); this.presence(uid); this.pairUp();
+    const r = this.create(uid, { cap: m.cap === 4 && m.game !== 'dama' ? 4 : 2, match: true, stake, game: pick(m.game, GAMES, 'domino'), opts: { mode: m.game === 'dama' ? 'draw' : pick(m.mode, ONLINE, 'draw') } }); this.save(r); this.show(r); this.presence(uid); this.pairUp();
   },
   quick(uid) {
     if (this.at.has(uid)) throw 'inroom';

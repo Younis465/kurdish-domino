@@ -139,3 +139,5 @@ span.won{display:inline-flex}.won.lost{background:#f3c9c4;color:#8c1218}#score e
 @media(max-width:560px){.top{gap:6px}.top .round{width:40px;height:40px}.top>.pill{padding:4px 9px;gap:4px}.who .face{--s:50px}.nm{padding:3px 20px 7px 8px}[dir=ltr] .nm{padding:3px 8px 7px 20px}}
 @media(max-width:350px){.top>.pill{display:none}}
 @media(min-width:900px){.menu .title{margin-top:0}}
+/* choosing an online game: everything, with the search button, fits on a small phone */
+@media(max-height:760px){.modal.pick{gap:8px;padding:12px 14px}.pick .sizes .slab{min-height:72px;padding:8px 6px 13px;gap:3px}.pick .sizes .face{--s:46px}.pick .stakes button{min-height:44px}.pick .big{min-height:52px}.pick h2{font-size:22px}}
