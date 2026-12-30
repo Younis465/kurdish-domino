@@ -26,7 +26,6 @@ export function connect() {
     for (const f of waiting.values()) f({ err: 'offline' });
     waiting.clear();
     if (e.code === 4001) { wanted = false; on.signedout?.(); return; }
-    if (e.code === 4003) { wanted = false; on.mustmail?.(); return; }
     if (!wanted) return;
     on.state?.(false);
     timer = setTimeout(connect, Math.min(8000, 400 * 1.7 ** tries++));
