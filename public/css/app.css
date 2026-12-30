@@ -139,5 +139,3 @@ span.won{display:inline-flex}.won.lost{background:#f3c9c4;color:#8c1218}#score e
 @media(max-width:560px){.top{gap:6px}.top .round{width:40px;height:40px}.top>.pill{padding:4px 9px;gap:4px}.who .face{--s:50px}.nm{padding:3px 20px 7px 8px}[dir=ltr] .nm{padding:3px 8px 7px 20px}}
 @media(max-width:350px){.top>.pill{display:none}}
 @media(min-width:900px){.menu .title{margin-top:0}}
-/* Sign-in: playing as a guest on its own row, the two kinds of account below it */
-.auth .tabs button{padding-inline:6px;font-size:14px}.auth .tabs button:first-child{flex-basis:100%;font-size:16px}
