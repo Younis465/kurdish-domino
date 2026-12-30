@@ -134,3 +134,8 @@ span.won{display:inline-flex}.won.lost{background:#f3c9c4;color:#8c1218}#score e
 @media(min-width:900px),(max-height:520px) and (min-width:560px){.damas .pl.top{grid-area:1/1;place-self:center;margin:0}.damas .wood{margin-top:0}#board{top:50%}.damas .pl.top .bub{left:0;transform:scale(0)}.damas .pl.top .bub.show{transform:none}}
 @media(min-width:900px){.damas .table{padding-top:0}}
 @media(max-width:899px) and (min-height:521px){.damas #say{padding-left:52px}}
+/* Menu top bar: nothing overlaps, and long names shorten at their end */
+.who{flex:0 1 auto;min-width:0}.who .face{flex:none}.nm{flex:0 1 auto;min-width:0}.nm b{unicode-bidi:plaintext}.nm small{white-space:nowrap}.top>.pill,.top>.round{flex:none}
+@media(max-width:560px){.top{gap:6px}.top .round{width:40px;height:40px}.top>.pill{padding:4px 9px;gap:4px}.who .face{--s:50px}.nm{padding:3px 20px 7px 8px}[dir=ltr] .nm{padding:3px 8px 7px 20px}}
+@media(max-width:350px){.top>.pill{display:none}}
+@media(min-width:900px){.menu .title{margin-top:0}}
