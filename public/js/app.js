@@ -16,7 +16,7 @@ const mem = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('kd-
 const G = {
   me: null, room: null, notes: [], screen: 'menu', wantRoom: null, skew: 0, sel: null, half: null, seq: -1, unread: 0, chatOpen: false,
   muted: new Set(mem.get('muted', [])), rug: mem.get('rug', 'erbil'), draft: { k: 'adel', g: 'm', skin: 1, hair: 0, head: 1, face: 1, cloth: 0 },
-  opts: { mode: 'draw', target: 101, start: 'winner', timer: 30, teams: false, ...mem.get('opts', {}) }, solo: { bots: 1, level: 'medium', ...mem.get('solo', {}) }, cap: 4, find: { cap: 2, stake: 0, ...mem.get('find', {}) }, span: 'week', auth: 'guest', bubbles: {},
+  opts: { mode: 'draw', target: 101, start: 'winner', timer: 30, teams: false, ...mem.get('opts', {}) }, solo: { bots: 1, level: 'medium', ...mem.get('solo', {}) }, cap: 4, find: { cap: 2, stake: 0, ...mem.get('find', {}) }, span: 'week', auth: 'signup', bubbles: {},
 };
 const level = p => Math.floor(Math.sqrt((p || 0) / 40)) + 1;
 const I = { // icons
@@ -59,13 +59,13 @@ const SCREENS = {
     return `<main class="auth"><div class="hero">${teahouse()}</div><form class="card" data-form="auth" autocomplete="on"><h1 class="logo">${t('title')}</h1>
       ${G.wantRoom ? `<p class="callout">${t('invitedTo', code(G.wantRoom))}</p>` : `<p>${t('tagline')}</p>`}
       ${G.google && !IN_APP && m !== 'reset' ? `<a class="btn plain big" href="/api/google${G.wantRoom ? '?room=' + G.wantRoom : ''}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12h-8M20 12a8 8 0 11-2.500-5.800"/></svg>${t('google')}</a><small class="note">${t('orName')}</small>` : ''}
-      ${m === 'reset' ? '' : `<div class="tabs">${['guest', 'signup', 'signin'].map(x => `<button type="button" data-act="authTab" data-v="${x}" aria-pressed="${m === x}">${t(x)}</button>`).join('')}</div>`}
+      ${m === 'reset' ? '' : `<div class="tabs">${['signup', 'signin'].map(x => `<button type="button" data-act="authTab" data-v="${x}" aria-pressed="${m === x}">${t(x)}</button>`).join('')}</div>`}
       <label>${t('name')}<input id="f-name" name="username" autocomplete="username" maxlength="${m === 'signin' ? 60 : 16}" required value="${esc(G.fName || '')}"></label>
       ${m === 'reset' ? `<label>${t('recCode')}<input id="f-code" inputmode="numeric" autocomplete="off" dir="ltr" required></label>` : ''}
-      ${m === 'guest' ? '' : `<label>${m === 'reset' ? t('newPass') : t('pass')}<input id="f-pass" type="password" name="password" autocomplete="${m === 'signin' ? 'current-password' : 'new-password'}" minlength="6" maxlength="100" required>${m === 'signin' ? '' : `<small>${t('passHint')}</small>`}</label>`}
-      ${m === 'signup' || m === 'guest' ? `<b>${t('pickChar')}</b><div class="picks">${['adel', 'azniv', 'c'].map(k => `<button type="button" data-act="pick" data-v="${k}" aria-pressed="${d.k === k}">${face({ avatar: { ...d, k } })}<span>${t(k === 'c' ? 'custom' : k)}</span></button>`).join('')}</div>${d.k === 'c' ? builder(d) : ''}` : ''}
-      <button class="btn gold big">${m === 'reset' ? t('resetGo') : m === 'guest' ? t('guestGo') : t(m)}</button>
-      ${m === 'guest' ? `<small class="note">${t('guestNote')}</small>` : `<button type="button" class="link" data-act="authTab" data-v="${m === 'reset' ? 'signin' : 'reset'}">${m === 'reset' ? t('back') : t('forgot')}</button>`}
+      <label>${m === 'reset' ? t('newPass') : t('pass')}<input id="f-pass" type="password" name="password" autocomplete="${m === 'signin' ? 'current-password' : 'new-password'}" minlength="6" maxlength="100" required>${m === 'signin' ? '' : `<small>${t('passHint')}</small>`}</label>
+      ${m === 'signup' ? `<b>${t('pickChar')}</b><div class="picks">${['adel', 'azniv', 'c'].map(k => `<button type="button" data-act="pick" data-v="${k}" aria-pressed="${d.k === k}">${face({ avatar: { ...d, k } })}<span>${t(k === 'c' ? 'custom' : k)}</span></button>`).join('')}</div>${d.k === 'c' ? builder(d) : ''}` : ''}
+      <button class="btn gold big">${m === 'reset' ? t('resetGo') : t(m)}</button>
+      <button type="button" class="link" data-act="authTab" data-v="${m === 'reset' ? 'signin' : 'reset'}">${m === 'reset' ? t('back') : t('forgot')}</button>
       <div class="langs">${LANGS.map(([k], i) => `<button type="button" data-act="lang" data-v="${k}" aria-pressed="${getLang() === k}">${LANG_NAMES[getLang()][i]}</button>`).join('')}</div></form></main>`;
   },
   dama() {
@@ -73,10 +73,6 @@ const SCREENS = {
       <button class="slab red wide" data-act="damaRoom">${ic('plus')}<span><b>${t('damaRoom')}</b><small>${t('createSub')}</small></span></button>
       <button class="slab green wide" data-act="open" data-v="join">${ic('key')}<span><b>${t('join')}</b><small>${t('joinSub')}</small></span></button>
       <section class="panel"><h2>${t('damaRules')}</h2><ol class="how">${[1, 2, 3, 4, 5].map(i => `<li>${t('d' + i)}</li>`).join('')}</ol></section>`);
-  },
-  secure() { // a guest adds a password and keeps the account
-    return page(t('keep'), `<form class="panel" data-form="secure" autocomplete="on"><p>${t('keepWhy')}</p><label>${t('name')}<input name="username" autocomplete="username" readonly value="${esc(G.me.name)}"></label>
-      <label>${t('pass')}<input id="s-pass" type="password" name="password" autocomplete="new-password" minlength="6" maxlength="100" required><small>${t('passHint')}</small></label><button class="btn gold big">${t('save')}</button></form>`);
   },
   menu() {
     const m = G.me, l = level(m.points), a = 40 * (l - 1) ** 2, b = 40 * l ** 2;
@@ -113,7 +109,7 @@ const SCREENS = {
   },
   profile() {
     ask('profile').then(r => { const el = $('#pf'); if (el && r.ok) el.innerHTML = profileHtml(r.ok); });
-    return page(t('profile'), `<div class="panel mid" id="pf"><p class="empty">${t('loading')}</p></div>${G.me.guest ? btn('keep', t('keep'), 'green big') : ''}${btn('open', t('editProfile'), 'gold big', 'data-v="edit"')}`);
+    return page(t('profile'), `<div class="panel mid" id="pf"><p class="empty">${t('loading')}</p></div>${btn('open', t('editProfile'), 'gold big', 'data-v="edit"')}`);
   },
   edit() {
     const d = G.draft;
@@ -133,7 +129,7 @@ const SCREENS = {
   },
   settings() {
     const s = S.snd, w = G.me.wins, vol = (k, v) => `<input type="range" min="0" max="1" step="0.05" value="${v}" data-range="${k}" aria-label="${t('volume')}">`;
-    return page(t('settings'), `${G.me.guest ? `<div class="panel mid"><p>${t('keepWhy')}</p>${btn('keep', t('keep'), 'green big')}</div>` : ''}<div class="panel">${field(t('lang'), chips('lang', LANGS.map(([k], i) => [k, LANG_NAMES[getLang()][i]]), getLang(), 'lang'))}
+    return page(t('settings'), `<div class="panel">${field(t('lang'), chips('lang', LANGS.map(([k], i) => [k, LANG_NAMES[getLang()][i]]), getLang(), 'lang'))}
       ${field(t('music'), chips('music', [[true, t('on')], [false, t('off')]], s.music, 'snd') + vol('mvol', s.mvol))}
       ${field(t('track'), chips('track', [['yt', t(S.snd.yt ? 'tr_yt' : 'tr_zak')], ['own', t('tr_own')], ['game', t('tr_game')]], s.track, 'track') + '<input type="file" id="song" accept="audio/*" class="hide">', s.track === 'yt' ? t('ytNote') : '')}
       ${field(t('sounds'), chips('sfx', [[true, t('on')], [false, t('off')]], s.sfx, 'snd') + vol('svol', s.svol))}
@@ -356,14 +352,14 @@ async function enter(c) { if (G.room) { if (G.room.code === c) return softClose(
 function softClose() { if (G.modal !== 'rec') closeModal(); } // the recovery code stays until the player has saved it
 const A = {
   home() { G.screen = G.screen === 'edit' ? 'profile' : ['admin', 'voices'].includes(G.screen) ? 'settings' : 'menu'; render(); }, open: d => open(d.v), closeModal,
-  keep() { closeModal(); open('secure'); }, authTab(d) { keepAuth(); G.auth = d.v; render(); }, pick(d) { G.eName = $('#e-name')?.value ?? G.eName; keepAuth(); G.draft.k = d.v; render(); keepAuth(true); }, look(d) { G.eName = $('#e-name')?.value ?? G.eName; keepAuth(); G.draft[d.k] = d.k === 'g' ? d.v : +d.v; render(); keepAuth(true); },
+  authTab(d) { keepAuth(); G.auth = d.v; render(); }, pick(d) { G.eName = $('#e-name')?.value ?? G.eName; keepAuth(); G.draft.k = d.v; render(); keepAuth(true); }, look(d) { G.eName = $('#e-name')?.value ?? G.eName; keepAuth(); G.draft[d.k] = d.k === 'g' ? d.v : +d.v; render(); keepAuth(true); },
   lang(d) { keepAuth(); setLang(d.v); mem.set('lang', d.v); render(); },
   opt(d) { const v = val(d.v); if (G.room) return go('opts', { opts: { [d.k]: v } }); G.opts[d.k] = v; mem.set('opts', G.opts); render(); },
   cap0(d) { G.cap = +d.v; render(); }, cap: d => go('cap', { cap: +d.v }), solo0(d) { G.solo[d.k] = val(d.v); mem.set('solo', G.solo); render(); }, span(d) { G.span = d.v; render(); },
   create: () => go('create', { cap: G.cap, opts: G.opts }), solo: () => go('solo', { ...G.solo, opts: G.opts }), damaRoom: () => go('create', { game: 'dama', opts: G.opts }),
-  search(d) { if (d?.act === 'search') G.findGame = d.game || 'domino'; const f = G.findGame === 'dama' ? { ...G.find, cap: 2 } : G.find; if (G.me.guest || G.me.coins < f.stake) f.stake = G.find.stake = 0; modal(`${shut()}${G.findGame === 'dama' ? `<h2>${t('dama')}</h2>` : `<h2>${t('howMany')}</h2><div class="sizes">${[2, 4].map(k => `<button class="slab ${k === 2 ? 'gold' : 'green'}" data-act="findCap" data-v="${k}" aria-pressed="${f.cap === k}"><span class="dots">${ic('person').repeat(k)}</span><b>${t('nPlayers', num(k))}</b></button>`).join('')}</div>`}
+  search(d) { if (d?.act === 'search') G.findGame = d.game || 'domino'; const f = G.findGame === 'dama' ? { ...G.find, cap: 2 } : G.find; if (G.me.coins < f.stake) f.stake = G.find.stake = 0; modal(`${shut()}${G.findGame === 'dama' ? `<h2>${t('dama')}</h2>` : `<h2>${t('howMany')}</h2><div class="sizes">${[2, 4].map(k => `<button class="slab ${k === 2 ? 'gold' : 'green'}" data-act="findCap" data-v="${k}" aria-pressed="${f.cap === k}"><span class="dots">${ic('person').repeat(k)}</span><b>${t('nPlayers', num(k))}</b></button>`).join('')}</div>`}
     <b>${t('stake')}</b>${stakeChips(f.stake, 'findStake')}<p class="note">${f.stake ? t('pot', num(f.stake * f.cap)) : `${t('myCoins')}: ${num(G.me.coins)}`}</p>${btn('searchFor', ic('globe') + t('find'), 'red big')}`); G.modal = 'size'; },
-  findCap(d) { G.find.cap = +d.v; mem.set('find', G.find); A.search(); }, findStake(d) { if (G.me.guest && +d.v) return toast(errText('guest'), true); G.find.stake = +d.v; mem.set('find', G.find); A.search(); },
+  findCap(d) { G.find.cap = +d.v; mem.set('find', G.find); A.search(); }, findStake(d) { G.find.stake = +d.v; mem.set('find', G.find); A.search(); },
   async searchFor() { closeModal(); await go('search', { ...G.find, game: G.findGame }); }, async searchSolo() { if (await go('leave')) open('solo'); },
   joinCode: d => enter(d.v), start: () => go('start'), kick: d => go('kick', { seat: +d.v }), addBot: () => { modal(`${shut()}<h2>${t('level')}</h2><div class="col">${['easy', 'medium', 'hard'].map((l, i) => btn('addBotGo', t(l), ['green', 'gold', 'red'][i] + ' big', `data-v="${l}"`)).join('')}</div>`); },
   addBotGo(d) { closeModal(); go('bot', { level: d.v }); },
@@ -411,8 +407,7 @@ const A = {
   async player(d) { const p = await go('profile', { uid: d.v }); if (!p) return; await loadFriends(); const known = G.friends?.list.some(f => f.uid === p.uid), me = p.uid === G.me.uid; modal(`${shut()}${profileHtml(p)}${me ? '' : `<div class="duo">${known ? '' : btn('addPlayer', t('addFriend'), 'green', `data-v="${p.uid}"`)}${btn('mute', t(G.muted.has(p.uid) ? 'unmute' : 'mute'), 'plain', `data-v="${p.uid}"`)}</div>`}`, 'prof'); G.modal = 'player'; },
   async install() { if (G.install) { G.install.prompt(); G.install = null; } else modal(`${shut()}<h2>${t('install')}</h2><p>${t(/iphone|ipad/i.test(navigator.userAgent) ? 'installIos' : 'installOther')}</p>`); },
   async ban(d) { await go('moderate', { uid: d.v, ban: d.on === '1' }); render(); }, async clearReport(d) { await go('moderate', { report: d.v }); render(); },
-  signout() { if (!G.me.guest) return A.signoutNow(); modal(`<h2>${t('signout')}</h2><p>${t('guestOut')}</p><div class="col">${btn('keep', t('keep'), 'green big')}${btn('signoutNow', t('signout'), 'red')}${btn('closeModal', t('cancel'), 'plain')}</div>`); },
-  async signoutNow() { const was = G.me.guest; closeModal(); V.leave(); disconnect(); await api('logout', {}); G.me = G.room = null; G.auth = was ? 'guest' : 'signin'; G.fName = ''; G.screen = 'menu'; render(); },
+  async signout() { V.leave(); disconnect(); await api('logout', {}); G.me = G.room = null; G.auth = 'signin'; G.fName = ''; G.screen = 'menu'; render(); },
 };
 let keptPass = '';
 function showRecovery(c) { mem.set('acct', 1); modal(`<h2>${t('recTitle')}</h2><strong class="rec">${code(c.replace(/(.{4})(?=.)/g, '$1 '))}</strong><p>${t('recText')}</p>${btn('closeModal', t('recDone'), 'gold big')}`); G.modal = 'rec'; }
@@ -461,10 +456,9 @@ document.addEventListener('submit', async e => {
   if (k === 'chat') { const i = $('#c-text'), text = i.value.trim(); if (text && await go('chat', { text })) i.value = ''; return; }
   b.disabled = true;
   try {
-    if (k === 'secure') { const r = await api('secure', { pass: $('#s-pass').value }); if (r.err) return toast(errText(r.err), true); G.me = r.me; G.screen = 'menu'; render(); return showRecovery(r.recovery); }
     if (k === 'auth') {
       keepAuth(); const body = { name: $('#f-name').value, pass: $('#f-pass')?.value, code: $('#f-code')?.value, avatar: G.draft };
-      const r = await api({ guest: 'guest', signup: 'register', signin: 'login', reset: 'reset' }[G.auth], body);
+      const r = await api({ signup: 'register', signin: 'login', reset: 'reset' }[G.auth], body);
       if (r.err) return toast(errText(r.err), true);
       keptPass = ''; G.me = r.me; G.screen = 'menu'; render(); connect();
       if (r.recovery) showRecovery(r.recovery);
@@ -480,7 +474,7 @@ document.addEventListener('submit', async e => {
 V.setMute(id => G.muted.has(id));
 listen({
   state(ok) { const n = $('#net'); if (ok) { if (!n.hidden) toast(t('backOn')); n.hidden = true; } else { n.hidden = false; n.textContent = t('lost_'); } },
-  hello(m) { S.setVoices(m.voices); G.me = m.me; if (!m.me.guest) mem.set('acct', 1); G.notes = m.notes; G.skew = m.now - Date.now(); if (G.wantRoom) { const c = G.wantRoom; G.wantRoom = null; history.replaceState({}, '', '/'); setTimeout(() => enter(c), 50); } if (!G.room && !['edit', 'join', 'friends', 'secure'].includes(G.screen)) render(); if (V.inVoice()) ask('voice', { on: true });
+  hello(m) { S.setVoices(m.voices); G.me = m.me; mem.set('acct', 1); G.notes = m.notes; G.skew = m.now - Date.now(); if (G.wantRoom) { const c = G.wantRoom; G.wantRoom = null; history.replaceState({}, '', '/'); setTimeout(() => enter(c), 50); } if (!G.room && !['edit', 'join', 'friends'].includes(G.screen)) render(); if (V.inVoice()) ask('voice', { on: true });
     if (m.gift) { S.sfx('win'); if (G.room || layer.innerHTML) toast(`${t('giftT')}: ${t('gotCoins', num(m.gift))}`); else { modal(`<h2>${t('giftT')}</h2><p class="won">${coin}${t('gotCoins', num(m.gift))}</p><p>${t('giftText', num(m.gift))}</p>${btn('closeModal', t('giftOk'), 'gold big')}`); G.modal = 'gift'; } } },
   room({ room }) {
     const was = G.room; G.room = room;
