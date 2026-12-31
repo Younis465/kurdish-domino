@@ -9,6 +9,7 @@ import { mkdtempSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { goingOut, strongest } from '../public/js/konkan.js';
 
 const BASE = process.argv[2] || 'http://127.0.0.1:8787';
 const LOCAL = !process.argv[2];
@@ -241,6 +242,19 @@ try {
     await until(() => a.room.g && b.room.g, 'dama started', 8000); assert.equal(a.room.g.k, 'dama'); const n = await turns(a, b); assert.equal(a.room.pay + b.room.pay, 0); await a.do('leave'); await b.do('leave');
     const r = await a.do('create', { game: 'dama', cap: 4, opts: { timer: 0 } }); assert.equal(a.room.cap, 2); await a.no('bot', {}, 'nobots'); await a.no('cap', { cap: 4 }, 'bad'); await b.do('join', { code: r.code }); await a.do('start'); await until(() => b.room.g, 'dama with a friend'); await b.do('leave'); await until(() => a.room.g.phase === 'over', 'dama won'); assert.equal(a.room.g.result.kind, 'left'); assert.equal((await a.do('history'))[0].mode, 'dama'); await a.do('leave');
     ok(`dama: matched, played to the end (${n} moves), wrong moves refused, with a friend, won when the other leaves`); }
+
+  // ---- konkan
+  { const four = [a, b, c, e], step = async p => { const g = p.room.g; if (g.stage === 'draw') return p.do('konkan', { what: 'draw' }); const w = goingOut(g.hand, g.jok), s = strongest(g.hand, g.jok); if (w) await p.do('konkan', { what: 'lay', groups: w.groups }); else if (s.groups.length && (g.opened[g.turn] || s.v >= g.need)) await p.do('konkan', { what: 'lay', groups: s.groups }); await p.do('konkan', { what: 'drop', tile: w ? w.last : p.room.g.hand.at(-1) }); };
+    for (const p of four) await p.do('search', { game: 'konkan', cap: 2, stake: 50 }); await until(() => four.every(p => p.room?.g), 'konkan started', 9000);
+    assert.equal(a.room.g.k, 'konkan'); assert.equal(a.room.g.target, 3); assert.deepEqual(a.room.g.counts.toSorted(), [14, 14, 14, 15]); let n = 0;
+    for (;;) { const g = await until(() => four.every(p => p.room.g.seq === a.room.g.seq) && a.room.g, 'konkan in step'); if (g.phase === 'over') break;
+      if (g.phase === 'roundEnd') { assert.equal(g.hands.length, 4); await Promise.all(four.map(p => p.ask('next'))); await until(() => a.room.g.seq !== g.seq, 'next konkan round'); continue; }
+      for (const p of four) { assert.equal(p.room.g.hands, null, 'konkan hands leaked'); assert.equal(typeof p.room.g.stock, 'number'); assert.deepEqual(p.room.g.melds, a.room.g.melds); }
+      const who = four.find(p => p.room.you === g.turn), other = four.find(p => p !== who); if (n === 0) { await other.no('konkan', { what: 'draw' }, 'turn'); await who.no('konkan', { what: 'draw' }, 'drawn'); await who.no('konkan', { what: 'lay', groups: [other.room.g.hand.slice(0, 3)] }, 'tile');await who.no('konkan', { what: 'nonsense' }, 'bad'); await who.no('play', { tile: '00' }, 'phase'); }
+      await step(who); if (++n > 90) break; }
+    if (a.room.g.phase !== 'over') { await b.do('leave'); await e.do('leave'); if (a.room.g.phase !== 'over') { await a.do('leave'); await c.do('leave'); } else assert.equal(a.room.pay, 50); } for (const p of four) await p.ask('leave');
+    await a.do('create', { game: 'konkan', opts: { rounds: 1, timer: 0 } }); assert.deepEqual([a.room.cap, a.room.opts.teams, a.room.opts.rounds], [4, true, 1]); await a.no('cap', { cap: 2 }, 'bad'); await b.do('join', { code: a.room.code }); await a.do('swap', { a: 1, b: 2 }); await a.do('start'); await until(() => b.room.g, 'konkan with a friend'); assert.equal(a.room.seats.filter(s => s.bot).length, 2, 'the computer fills up'); assert.equal((b.room.you - a.room.you) % 2, 0, 'partners'); await a.do('leave'); await b.do('leave');
+    ok(`konkan: four strangers matched for coins, ${n} turns alike on every screen, nothing leaks, wrong moves refused; two friends as partners against the computer`); }
 
   // ---- playing for coins
   { const purse = async p => (await (await fetch(BASE + '/api/me', { headers: { cookie: p.cookie } })).json()), all = async () => (await Promise.all([a, b, c, e].map(purse))).map(x => x.coins);
