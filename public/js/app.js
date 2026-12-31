@@ -3,6 +3,7 @@ import { avatar, teahouse, tile, back, weave, RUGS, CLOTH, SKIN, HAIR } from './
 import { TABLES, REWARD, GIFT, STAKES } from './prices.js';
 import { api, ask, connect, disconnect, listen } from './net.js';
 import * as Board from './damaboard.js';
+import * as KT from './konkantable.js';
 import { PHRASES } from './phrases.js';
 import { fly, THINGS, LOOK } from './throw.js';
 import * as S from './sound.js';
@@ -16,7 +17,7 @@ const mem = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('kd-
 const G = {
   me: null, room: null, notes: [], screen: 'menu', wantRoom: null, skew: 0, sel: null, half: null, seq: -1, unread: 0, chatOpen: false,
   muted: new Set(mem.get('muted', [])), rug: mem.get('rug', 'erbil'), draft: { k: 'adel', g: 'm', skin: 1, hair: 0, head: 1, face: 1, cloth: 0 },
-  opts: { mode: 'draw', target: 101, start: 'winner', timer: 30, teams: false, ...mem.get('opts', {}) }, solo: { bots: 1, level: 'medium', ...mem.get('solo', {}) }, cap: 4, find: { mode: 'draw', cap: 2, stake: 0, ...mem.get('find', {}) }, span: 'week', auth: 'signup', bubbles: {},
+  opts: { mode: 'draw', target: 101, start: 'winner', timer: 30, teams: false, ...mem.get('opts', {}) }, solo: { bots: 1, level: 'medium', ...mem.get('solo', {}) }, cap: 4, find: { mode: 'draw', cap: 2, stake: 0, ...mem.get('find', {}) }, kopts: { rounds: 7, timer: 60, ...mem.get('kopts', {}) }, ks: [], span: 'week', auth: 'signup', bubbles: {},
 };
 const level = p => Math.floor(Math.sqrt((p || 0) / 40)) + 1;
 const I = { // icons
@@ -52,6 +53,9 @@ function optionFields(o, { cap, locked, teams = true }) {
     + (teams && cap === 4 ? field(t('teams'), chips('teams', [[true, t('yes')], [false, t('no')]], o.teams), t('teamsD')) : '');
 }
 
+const konkanFields = (o, act) => field(t('kRounds'), chips('rounds', [1, 3, 5, 7].map(n => [n, num(n)]), o.rounds, act)) + field(t('timer'), chips('timer', [0, 20, 30, 45, 60].map(n => [n, n ? t('sec', num(n)) : t('noTimer')]), o.timer, act));
+const gameName = (g, other) => t(['dama', 'konkan'].includes(g) ? g : other);
+
 // ---------- screens
 const SCREENS = {
   auth() {
@@ -75,6 +79,14 @@ const SCREENS = {
       <button class="slab green wide" data-act="open" data-v="join">${ic('key')}<span><b>${t('join')}</b><small>${t('joinSub')}</small></span></button>
       <section class="panel"><h2>${t('damaRules')}</h2><ol class="how">${[1, 2, 3, 4, 5].map(i => `<li>${t('d' + i)}</li>`).join('')}</ol></section>`);
   },
+  konkan() {
+    return page(t('konkan'), `<button class="slab gold wide" data-act="search" data-game="konkan">${ic('globe')}<span><b>${t('konkanFind')}</b><small>${t('onlineSub')}</small></span></button>
+      <button class="slab blue wide" data-act="open" data-v="konkanSolo">${ic('bot')}<span><b>${t('solo')}</b><small>${t('soloSub')}</small></span></button>
+      <button class="slab red wide" data-act="konkanRoom">${ic('plus')}<span><b>${t('konkanRoom')}</b><small>${t('createSub')}</small></span></button>
+      <button class="slab green wide" data-act="open" data-v="join">${ic('key')}<span><b>${t('join')}</b><small>${t('joinSub')}</small></span></button>
+      <section class="panel"><h2>${t('konkanRules')}</h2><ol class="how">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => `<li>${t('k' + i)}</li>`).join('')}</ol></section>`);
+  },
+  konkanSolo() { return page(t('konkan'), `<h2 class="center">${t('solo')}</h2><div class="panel">${field(t('level'), chips('level', ['easy', 'medium', 'hard'].map(l => [l, t(l)]), G.solo.level, 'solo0'))}${konkanFields(G.kopts, 'kopt')}</div>${btn('konkanSolo', t('start'), 'gold big')}`); },
   menu() {
     const m = G.me, l = level(m.points), a = 40 * (l - 1) ** 2, b = 40 * l ** 2;
     const small = (s, i, k) => `<button class="mini" data-act="open" data-v="${s}"><span class="orb o-${s}">${ic(i)}</span><span>${t(k)}</span></button>`;
@@ -87,7 +99,8 @@ const SCREENS = {
       <button class="slab red" data-act="open" data-v="create">${ic('plus')}<span><b>${t('create')}</b><small>${t('createSub')}</small></span></button>
       <button class="slab green" data-act="open" data-v="join">${ic('key')}<span><b>${t('join')}</b><small>${t('joinSub')}</small></span></button>
       <button class="slab blue wide" data-act="open" data-v="solo">${ic('bot')}<span><b>${t('solo')}</b><small>${t('soloSub')}</small></span></button>
-      <button class="slab dama wide" data-act="open" data-v="dama"><i class="mini-dama"></i><span><b>${t('dama')}</b><small>${t('damaSub')}</small></span></button></nav>
+      <button class="slab dama wide" data-act="open" data-v="dama"><i class="mini-dama"></i><span><b>${t('dama')}</b><small>${t('damaSub')}</small></span></button>
+      <button class="slab konkan wide" data-act="open" data-v="konkan"><i class="mini-konkan"><b>1</b><b>2</b><b>3</b></i><span><b>${t('konkan')}</b><small>${t('konkanSub')}</small></span></button></nav>
       <nav class="minis">${small('friends', 'people', 'friends')}${small('board', 'cup', 'board')}${small('history', 'clock', 'history')}${small('learn', 'book', 'learn')}${small('settings', 'gear', 'settings')}</nav></main>`;
   },
   create() { return page(t('create'), `<div class="panel">${field(t('players'), chips('cap', [2, 3, 4].map(n => [n, num(n)]), G.cap, 'cap0'))}${optionFields(G.opts, { cap: G.cap })}</div>${btn('create', t('create'), 'gold big')}`); },
@@ -170,8 +183,8 @@ function searching() { // looking for someone, anywhere, who also pressed Play O
   const r = G.room, n = r.seats.filter(Boolean).length, full = n === r.cap, four = r.cap === 4;
   const who = (s, me) => `<div class="${s ? '' : 'foe'}">${s ? face(s, four ? 'l' : 'xl') : `<span class="face ${four ? 'l' : 'xl'}"><span class="pic up">${ic('people')}</span></span>`}<b>${me ? t('you') : s ? esc(s.name) : '…'}</b></div>`;
   const mine = r.seats.find(s => s?.uid === G.me.uid), others = [...r.seats.filter(s => s && s !== mine), ...r.seats.filter(s => !s)];
-  return `<main class="page seek ${full ? 'found' : ''}"><header class="bar"><button class="round" data-act="leaveNow" aria-label="${t('cancel')}">${ic('back', 'flip')}</button><h1>${t(r.game === 'dama' ? 'dama' : 'online')}</h1><span></span></header><div class="body">
-    ${r.stake ? `<p class="center"><span class="won">${coin}${t('pot', num(r.stake * r.cap))}</span></p>` : ''}${r.game === 'dama' ? '' : `<p class="center tally">${t(r.opts.mode === 'fives' ? 'fives' : 'drawGame')}</p>`}<h2 class="center" role="status">${t(full ? (four ? 'foesFound' : 'foeFound') : four ? 'searching4' : 'searching')}</h2>${four ? `<p class="center tally">${num(n)} / ${num(4)}</p>` : ''}
+  return `<main class="page seek ${full ? 'found' : ''}"><header class="bar"><button class="round" data-act="leaveNow" aria-label="${t('cancel')}">${ic('back', 'flip')}</button><h1>${gameName(r.game, 'online')}</h1><span></span></header><div class="body">
+    ${r.stake ? `<p class="center"><span class="won">${coin}${t('pot', num(r.stake * r.cap))}</span></p>` : ''}${r.game !== 'domino' ? '' : `<p class="center tally">${t(r.opts.mode === 'fives' ? 'fives' : 'drawGame')}</p>`}<h2 class="center" role="status">${t(full ? (four ? 'foesFound' : 'foeFound') : four ? 'searching4' : 'searching')}</h2>${four ? `<p class="center tally">${num(n)} / ${num(4)}</p>` : ''}
     <div class="versus ${four ? 'four' : ''}">${who(mine, true)}${four ? '' : `<i>${full ? 'VS' : ''}</i>`}${others.map(s => who(s)).join('')}</div>
     ${full ? `<p class="center"><span data-left="${r.fullAt}" data-tpl="autoStart"></span></p>` : `<p class="note center">${t(four ? 'searchNote4' : 'searchNote')}</p><div class="col">${btn('leaveNow', t('stopSearch'), 'red big')}${btn('searchSolo', ic('bot') + t('solo'), 'blue big')}</div>`}</div></main>`;
 }
@@ -180,15 +193,15 @@ function lobby() {
   const r = G.room, own = isOwner(), n = r.seats.filter(Boolean).length;
   const seat = (s, i) => s ? `<li class="seat ${r.opts.teams && r.cap === 4 ? 'tm' + i % 2 : ''}">${face(s, 'l', (s.uid === r.owner ? `<span class="crown">${ic('crown')}</span>` : '') + (s.mic ? `<span class="mk">${ic('mic')}</span>` : ''))}<b>${esc(s.name)}</b><small>${s.bot ? t(s.bot) : s.uid === G.me.uid ? t('you') : s.on ? '' : t('away')}</small>${own && s.uid !== G.me.uid ? `<button class="round sm x" data-act="kick" data-v="${i}" aria-label="${t('remove')}">${ic('x')}</button>` : ''}${own && r.cap > 2 ? `<button class="round sm sw" data-act="swap" data-v="${i}" aria-label="${t('swap')}">${ic('swap')}</button>` : ''}</li>`
     : `<li class="seat free"><span class="face l"><span class="pic up">${ic('people')}</span></span><b>${t('seatFree')}</b>${own && r.game !== 'dama' ? `<button class="link" data-act="addBot">${t('addBot')}</button>` : ''}</li>`;
-  return `<main class="page lobby"><header class="bar"><button class="round" data-act="leave" aria-label="${t('leaveRoom')}">${ic('door', 'flip')}</button><h1>${r.game === 'dama' ? t('dama') : t('room')}</h1><button class="round" data-act="chat" aria-label="${t('chat')}">${ic('chat')}${G.unread ? `<em>${num(G.unread)}</em>` : ''}</button></header><div class="body">
+  return `<main class="page lobby"><header class="bar"><button class="round" data-act="leave" aria-label="${t('leaveRoom')}">${ic('door', 'flip')}</button><h1>${gameName(r.game, 'room')}</h1><button class="round" data-act="chat" aria-label="${t('chat')}">${ic('chat')}${G.unread ? `<em>${num(G.unread)}</em>` : ''}</button></header><div class="body">
     <section class="panel mid ticket"><span>${t('roomCode')}</span><strong>${code(r.code)}</strong><div class="duo"><a class="btn green" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(shareText())}">${ic('wa')}${t('whatsapp')}</a>${btn('copy', ic('copy') + t('copy'), 'blue')}${navigator.share ? btn('share', ic('share') + t('share'), 'blue') : ''}${btn('inviteList', ic('people') + t('invite'), 'red')}</div></section>
     ${btn('voice', ic(V.inVoice() ? 'mic' : 'micoff') + t(V.inVoice() ? 'micClose' : 'micOpen'), V.inVoice() ? 'green' : 'blue')}
     <ul class="seats c${r.cap}">${r.seats.map(seat).join('')}</ul>
-    ${own ? `<p class="center">${r.fullAt ? `<span data-left="${r.fullAt}" data-tpl="autoStart"></span>` : n < 2 ? t('waitPlayers') : r.stake && r.seats.some(s => s && s.uid !== r.owner && !r.agreed.includes(s.uid)) ? t('waitAgree') : ''}</p>${btn('start', t('start'), 'gold big', n < 2 ? 'disabled' : '')}` : `<p class="callout center">${r.fullAt ? `<span data-left="${r.fullAt}" data-tpl="autoStart"></span>` : t('waitOwner')}</p>`}
+    ${own ? `<p class="center">${r.fullAt ? `<span data-left="${r.fullAt}" data-tpl="autoStart"></span>` : n < 2 ? t('waitPlayers') : r.stake && r.seats.some(s => s && s.uid !== r.owner && !r.agreed.includes(s.uid)) ? t('waitAgree') : ''}</p>${btn('start', t('start'), 'gold big', n < (r.game === 'konkan' && !r.stake ? 1 : r.game === 'konkan' ? 4 : 2) ? 'disabled' : '')}` : `<p class="callout center">${r.fullAt ? `<span data-left="${r.fullAt}" data-tpl="autoStart"></span>` : t('waitOwner')}</p>`}
     ${own ? `<section class="panel">${field(t('stake'), stakeChips(r.stake, 'stake'), r.stake ? t('pot', num(r.stake * n)) : '')}</section>` : r.stake ? `<section class="panel mid"><p class="won">${coin}${num(r.stake)}</p><p>${t('pot', num(r.stake * n))}</p>${r.agreed.includes(G.me.uid) ? `<p class="note">${t('agreed')}</p>` : btn('agree', t('agree', num(r.stake)), 'green big')}</section>` : ''}
-    <section class="panel"><h2>${t('options')}</h2>${r.game === 'dama' ? (own ? field(t('timer'), chips('timer', [0, 20, 30, 45, 60].map(n => [n, n ? t('sec', num(n)) : t('noTimer')]), r.opts.timer)) : `<p>${t('timer')}: <b>${r.opts.timer ? t('sec', num(r.opts.timer)) : t('noTimer')}</b></p>`) : `${own ? field(t('players'), chips('cap', [2, 3, 4].map(k => [k, num(k), k < n]), r.cap, 'cap')) : ''}${optionFields(r.opts, { cap: r.cap, locked: !own })}`}</section></div></main>`;
+    <section class="panel"><h2>${t('options')}</h2>${r.game === 'dama' ? (own ? field(t('timer'), chips('timer', [0, 20, 30, 45, 60].map(n => [n, n ? t('sec', num(n)) : t('noTimer')]), r.opts.timer)) : `<p>${t('timer')}: <b>${r.opts.timer ? t('sec', num(r.opts.timer)) : t('noTimer')}</b></p>`) : r.game === 'konkan' ? (own ? konkanFields(r.opts, 'opt') : `<dl class="facts"><div><dt>${t('kRounds')}</dt><dd>${num(r.opts.rounds)}</dd></div><div><dt>${t('timer')}</dt><dd>${r.opts.timer ? t('sec', num(r.opts.timer)) : t('noTimer')}</dd></div></dl>`) + `<p class="note">${t('kFill')}</p>` : `${own ? field(t('players'), chips('cap', [2, 3, 4].map(k => [k, num(k), k < n]), r.cap, 'cap')) : ''}${optionFields(r.opts, { cap: r.cap, locked: !own })}`}</section></div></main>`;
 }
-const roomLink = () => `${location.origin}/r/${G.room.code}`, shareText = () => `${t(G.room.game === 'dama' ? 'shareDama' : 'shareText', num(G.room.code))}\n${roomLink()}`;
+const roomLink = () => `${location.origin}/r/${G.room.code}`, shareText = () => `${t({ dama: 'shareDama', konkan: 'shareKonkan' }[G.room.game] || 'shareText', num(G.room.code))}\n${roomLink()}`;
 
 // ---------- the table
 function gameShell() {
@@ -205,11 +218,11 @@ const sideName = (g, s) => g.teams ? t('and', nameOf(s), nameOf(s + 2)) : nameOf
 // people
 const status = s => s.left ? t('gone') : !s.on ? t('away') : '';
 function plate(s, i) { const r = G.room, g = r.g; const p = i === r.you ? '' : seatPos(i, g.n, r.you), turn = g.phase === 'play' && g.turn === i;
-    return `<div class="pl ${p || 'self'} ${turn ? 'turn' : ''} ${status(s) ? 'off' : ''} ${g.teams ? 'tm' + i % 2 : ''}" data-seat="${i}"><button class="bare" ${s.uid !== G.me.uid ? `data-act="seat" data-v="${i}"` : 'tabindex="-1"'}>${face(s, 'g', `${turn && r.deadline ? `<svg class="ring" viewBox="0 0 100 100" data-dead="${r.deadline}"><circle cx="50" cy="50" r="47" pathLength="100"/></svg>` : ''}${s.mic ? `<span class="mk">${ic('mic')}</span>` : ''}`)}</button><b class="pn">${nameOf(i)}</b><span class="pt">${num(g.scores[sideOf(g, i)])}</span>${status(s) ? `<small>${status(s)}</small>` : g.k === 'dama' ? `<span class="cnt">${i === g.white ? '⚪' : '🔴'}<b>${num([...g.board].filter(c => c.toLowerCase() === (i === g.white ? 'w' : 'b')).length)}</b></span>` : i === r.you ? '' : `<span class="cnt">${back}<b>${num(g.counts[i])}</b></span>`}<span class="bub"></span></div>`; }
+    return `<div class="pl ${p || 'self'} ${turn ? 'turn' : ''} ${status(s) ? 'off' : ''} ${g.teams ? 'tm' + i % 2 : ''}" data-seat="${i}"><button class="bare" ${s.uid !== G.me.uid ? `data-act="seat" data-v="${i}"` : 'tabindex="-1"'}>${face(s, 'g', `${turn && r.deadline ? `<svg class="ring" viewBox="0 0 100 100" data-dead="${r.deadline}"><circle cx="50" cy="50" r="47" pathLength="100"/></svg>` : ''}${s.mic ? `<span class="mk">${ic('mic')}</span>` : ''}`)}</button><b class="pn">${nameOf(i)}</b><span class="pt">${num(g.scores[sideOf(g, i)])}</span>${status(s) ? `<small>${status(s)}</small>` : g.k === 'dama' ? `<span class="cnt">${i === g.white ? '⚪' : '🔴'}<b>${num([...g.board].filter(c => c.toLowerCase() === (i === g.white ? 'w' : 'b')).length)}</b></span>` : i === r.you ? '' : `<span class="cnt">${g.k === 'konkan' ? KT.back : back}<b>${num(g.counts[i])}</b></span>`}${g.k === 'konkan' && (g.out[i] || g.kk[i] || g.opened[i]) ? `<em class="kst ${g.out[i] ? 'o' : g.kk[i] ? 'k' : ''}">${g.out[i] ? t('kOut') : g.kk[i] ? t('konkan') : `${t('kDown')} ${num(g.opened[i])}`}</em>` : ''}<span class="bub"></span></div>`; }
 function speak(i, what, cls) { const s = G.room?.seats[i]; if (!s || G.muted.has(s.uid)) return; bubble(s, t('p_' + what), cls); S.say(what, PHRASES.indexOf(what)); }
 function drawGame() {
   const r = G.room, g = r.g;
-  if (!$('.game') || $('.game').dataset.n != g.n || $('.damas')) { app.innerHTML = gameShell(); G.half = null; G.seq = -1; G.sel = null; $('#chain').innerHTML = ''; paintRug(); }
+  if (!$('.game') || $('.game').dataset.n != g.n || $('.damas') || $('.konk')) { app.innerHTML = gameShell(); G.half = null; G.seq = -1; G.sel = null; $('#chain').innerHTML = ''; paintRug(); }
   const fresh = g.seq !== G.seq, first = G.seq === -1, ev = g.ev;
   if (fresh) {
     G.sel = null;
@@ -230,10 +243,49 @@ function drawGame() {
   $('#pile').innerHTML = g.stock ? Array.from({ length: g.stock }, (_, i) => `<i class="${g.canDraw && i === g.stock - 1 ? 'can' : ''}">${back}</i>`).join('') + `<b aria-label="${t('pile')}">${num(g.stock)}</b>` : '';
   drawHand(); drawChain(fresh && !first ? ev : null); drawResult(); G.seq = g.seq;
 }
-function inOrder(hand) { // the player's own arrangement; new tiles go to the end
-  const at = x => { const i = (G.order || []).indexOf(x); return i < 0 ? 99 : i; };
+function inOrder(hand, order = G.order) { // the player's own arrangement; new tiles go to the end
+  const at = x => { const i = (order || []).indexOf(x); return i < 0 ? 99 : i; };
   return hand.map((x, i) => [x, i]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(x => x[0]);
 }
+function drawKonkan() {
+  const r = G.room, g = r.g, ev = g.ev;
+  if (!$('.konk')) { app.innerHTML = gameShell(); $('.game').classList.add('konk'); $('#chain').outerHTML = '<div id="ktable" dir="ltr"><div id="kc"></div><div id="ms"></div></div>'; $('#pile').remove(); G.seq = -1; G.ks = []; paintRug(); }
+  const fresh = g.seq !== G.seq, first = G.seq === -1, deal = r.code + g.round + '-' + (g.result?.kind || '') + g.captain;
+  if (g.phase === 'play' && (ev.k === 'deal' || first) && G.kdeal !== deal) { G.kdeal = deal; G.korder = KT.sorted(g.hand, g.jok); G.ks = []; }
+  if (fresh && !first) {
+    if (ev.k === 'deal') S.sfx('shuffle'); else if (ev.k === 'steal') S.sfx('notify', 1.3); else if (ev.k !== 'void') S.sfx('place', ev.k === 'draw' ? 1.5 : ev.k === 'lay' ? .8 : 1);
+    if (ev.k === 'lay') bubble(r.seats[ev.p], num(ev.v), 'pts');
+    if (g.phase === 'play' && g.turn === r.you && ev.p !== r.you) setTimeout(() => S.sfx('turn'), 250);
+  }
+  G.ks = G.ks.filter(x => g.hand.includes(x));
+  $('#others').innerHTML = [3, 2, 1].map(k => { const i = (r.you + k) % 4; return plate(r.seats[i], i); }).join(''); $('#me').innerHTML = plate(r.seats[r.you], r.you);
+  for (const [k, b] of Object.entries(G.bubbles)) showBubble(k, b);
+  $('#score').innerHTML = `<span class="rd">${t('round', num(g.round))} / ${num(g.target)}${r.pot ? `<em>${coin}${num(r.pot)}</em>` : ''}</span>${g.scores.map((v, i) => `<span class="sc ${r.you % 2 === i ? 'me' : ''} tm${i}"><i>${t('team', num(i + 1))}</i><b>${num(v)}</b></span>`).join('')}`;
+  $('#vb').innerHTML = ic(V.inVoice() ? 'mic' : 'micoff'); $('#vb').classList.toggle('live', V.inVoice()); chatBadge();
+  $('#kc').innerHTML = KT.centre(g, r.you, t, num);
+  G.seq = g.seq; konkanHand(); drawResult();
+}
+function konkanHand() { // the hand, the melds that light up, and the buttons
+  if (G.drag?.on) return;
+  const { g, you, seats } = G.room, mine = g.phase === 'play' && g.turn === you, h = $('#hand'), had = new Set([...h.children].map(x => x.dataset.t)), ms = $('#ms'), y = ms.scrollTop, n = ms.children.length;
+  ms.innerHTML = KT.melds(g, G.ks) || `<p>${t('kEmpty')}</p>`; ms.scrollTop = ms.children.length > n ? ms.scrollHeight : y;
+  h.innerHTML = inOrder(g.hand, G.korder).map((x, i) => `<button class="tl ${G.ks.includes(x) ? 'sel' : ''} ${had.has(String(x)) ? '' : 'new'} ${g.pend === x ? 'pend' : ''}" style="--i:${had.size ? 0 : i}" data-act="ktile" data-t="${x}" aria-pressed="${G.ks.includes(x)}">${KT.tile(x, g.jok)}</button>`).join('');
+  const p = G.plan = KT.plan(g, you, G.ks); let s = '', b = '';
+  if (mine) {
+    if (g.out[you]) s = t('kOut');
+    else if (g.stage === 'draw') { s = t(g.canTake ? 'kDrawTake' : 'kDrawOr'); }
+    else {
+      if (p.win && !G.ks.length) b += btn('kwin', t('kWinB'), 'gold sm');
+      else if (p.lay) b += btn('klay', `${t(p.down ? 'kLayB' : 'kOpenB')}${p.down ? '' : ` ${num(p.v)}`}`, 'green sm', p.ok ? '' : 'disabled');
+      if (G.ks.length === 1) b += btn('kdrop', t('kDropB'), 'red sm');
+      if (g.pend !== null) b += btn('kback', t('kBack'), 'plain sm');
+      if (!b) s = g.mustWin ? t('kMust') : t('kPick');
+    }
+  } else if (g.phase === 'play') s = t('turnOf', esc(seats[g.turn].name));
+  $('#say').className = mine ? 'on' : '';
+  $('#say').innerHTML = (g.phase === 'play' && !g.out[you] ? `<button class="ksort" data-act="ksort" aria-label="${t('kSort')}. ${t('kBest', num(p.best), num(g.need))}">${ic('swap')}${p.down || p.bound ? t('kSort') : `<bdi dir="ltr">${num(p.best)}/${num(g.need)}</bdi>`}</button>` : '') + (s ? `<span>${s}</span>` : '') + b;
+}
+const kgo = (what, o) => go('konkan', { what, ...o }), kask = (text, yes, act, no = '') => modal(`<h2>${t('kAsk')}</h2><p>${text}</p><div class="col">${btn(act, yes, 'gold big')}${no}${btn('closeModal', t('cancel'), 'plain big')}</div>`);
 function drawDama() {
   const r = G.room, g = r.g, mine = g.phase === 'play' && g.turn === r.you;
   if (!$('.damas')) { app.innerHTML = gameShell(); $('.game').classList.add('damas'); $('#chain').outerHTML = '<div id="board" dir="ltr"></div>'; $('#pile').remove(); $('#hand').remove(); $('#board').addEventListener('click', e => { if (G.room?.g?.phase === 'play') { Board.tap(e); sayDama(); } }); Board.forget(); G.seq = -1; G.fit = true; }
@@ -302,16 +354,16 @@ function drawResult() {
   if (G.shown !== key) { G.shown = key; const won = over ? g.champion === mySide : res.side === mySide; G.resultAt = Date.now() + (r.fresh ? 0 : 1300);
     setTimeout(() => { if (G.room?.g && G.shown === key) { S.sfx(won ? 'win' : over ? 'lose' : 'notify'); drawResult(); if (over && won) confetti(); } }, G.resultAt - Date.now()); return; }
   if (Date.now() < G.resultAt - 30 || (G.modal && G.modal !== 'result')) return;
-  const rows = g.hands.map((h, i) => `<li class="${res.side === sideOf(g, i) ? 'win' : ''}">${face(r.seats[i], 's')}<b>${nameOf(i)}</b><span class="lefts" dir="ltr">${h.map(x => tile(+x[0], +x[1])).join('')}</span><em>${num(res.counts[i])}</em></li>`).join('');
+  const rows = g.hands.map((h, i) => `<li class="${res.side === sideOf(g, i) ? 'win' : ''}">${face(r.seats[i], 's')}<b>${nameOf(i)}</b><span class="lefts" dir="ltr">${h.map(x => (g.k === 'konkan' ? KT.tile(x, g.jok) : tile(+x[0], +x[1]))).join('')}</span><em>${num(res.counts[i])}</em></li>`).join('');
   const ready = r.next.includes(G.me.uid);
   modal(over ? `<div class="end ${g.champion === mySide ? 'yes' : ''}"><small>${t('over')}</small><h2>${t(g.champion === mySide ? 'youWin' : 'youLose')}</h2><div class="champ">${r.seats.map((s, i) => sideOf(g, i) === g.champion ? face(s, 'xl', `<span class="crown">${ic('crown')}</span>`) : '').join('')}</div><p>${t('winner')}: <b>${sideName(g, g.champion)}</b></p>${res.kind === 'left' ? `<p class="note">${t('foeLeft')}</p>` : ''}${r.pay ? `<p class="won ${r.pay < 0 ? 'lost' : ''}">${coin}${r.pay < 0 ? t('lostCoins', num(-r.pay)) : t('gotCoins', num(r.pay))}</p>` : ''}
       <ul class="final">${g.scores.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).map(([v, i]) => `<li><b>${sideName(g, i)}</b><em>${num(v)}</em></li>`).join('')}</ul>${isOwner() || r.match ? btn('again', t('again'), 'gold big') : `<p class="note">${t('waitAgain')}</p>`}${btn('leaveNow', t('leaveRoom'), 'plain')}</div>`
-    : `<div class="end"><small>${res.kind === 'block' ? t('blocked') : t('round', num(g.round))}</small><h2>${res.side === null ? t('tie') : res.side === mySide && !g.teams ? t('roundYou') : t('roundWon', sideName(g, res.side))}</h2>${res.pts ? `<p class="plus">+${num(res.pts)} ${t('points')}</p>` : ''}<ul class="hands">${rows}</ul>${ready ? `<p class="note">${t('waitOthers')}</p>` : btn('next', t('cont'), 'gold big')}</div>`, 'result');
+    : `<div class="end"><small>${res.kind === 'block' ? t('blocked') : ['konkan', 'hand', 'void'].includes(res.kind) ? t('kWon_' + res.kind) : t('round', num(g.round))}</small><h2>${res.side === null ? t(res.kind === 'void' ? 'kVoid' : 'tie') : res.side === mySide && !g.teams ? t('roundYou') : t('roundWon', sideName(g, res.side))}</h2>${res.pts ? `<p class="plus">+${num(res.pts)} ${t('points')}</p>` : ''}<ul class="hands">${rows}</ul>${ready ? `<p class="note">${t('waitOthers')}</p>` : btn('next', t('cont'), 'gold big')}</div>`, 'result');
   G.modal = 'result';
 }
 function confetti() { const c = document.createElement('div'); c.className = 'confetti'; c.innerHTML = Array.from({ length: 70 }, (_, i) => `<i style="left:${Math.random() * 100}%;animation-delay:${Math.random() * .9}s;animation-duration:${2 + Math.random() * 1.600}s;background:${['#f0b02e', '#e0333f', '#29a36a', '#fff5e1', '#2f8de0'][i % 5]}"></i>`).join(''); document.body.append(c); setTimeout(() => c.remove(), 4800); }
 function paintRug() { const c = $('#rug'); if (!c) return; const id = tableId(); c.parentElement.dataset.rug = id; const b = c.parentElement.getBoundingClientRect(); weave(c, b.width, b.height, RUGS.find(x => x.id === id) || RUGS[0], b.width < 600 ? 1.2 : b.height < 320 ? 1.3 : 2); }
-let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if ($('.damas')) { paintRug(); fitBoard(); } else if ($('.game')) { paintRug(); G.half = null; drawChain(); } }, 120); });
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if ($('.damas')) { paintRug(); fitBoard(); } else if ($('.konk')) paintRug(); else if ($('.game')) { paintRug(); G.half = null; drawChain(); } }, 120); });
 
 // speech bubbles over the players
 function bubble(s, text, cls = '') { const k = s.uid || s.name; G.bubbles[k] = { text, cls, until: Date.now() + 3200 }; showBubble(k, G.bubbles[k]); setTimeout(() => { if (G.bubbles[k]?.until <= Date.now() + 20) { delete G.bubbles[k]; showBubble(k, null); } }, 3250); }
@@ -330,7 +382,7 @@ function drawLines() { const l = $('#lines'); if (l) { l.innerHTML = linesHtml()
 function render() {
   if (!G.me) { app.innerHTML = SCREENS.auth(); return; }
   const r = G.room;
-  if (r?.state === 'play') return r.game === 'dama' ? drawDama() : drawGame();
+  if (r?.state === 'play') return r.game === 'dama' ? drawDama() : r.game === 'konkan' ? drawKonkan() : drawGame();
   if (r) { app.innerHTML = lobby(); return; }
   const y = $('.body')?.scrollTop, same = app.dataset.s === G.screen; app.dataset.s = G.screen;
   app.innerHTML = SCREENS[G.screen](); if (same && y) $('.body').scrollTop = y;
@@ -360,10 +412,25 @@ const A = {
   opt(d) { const v = val(d.v); if (G.room) return go('opts', { opts: { [d.k]: v } }); G.opts[d.k] = v; mem.set('opts', G.opts); render(); },
   cap0(d) { G.cap = +d.v; render(); }, cap: d => go('cap', { cap: +d.v }), solo0(d) { G.solo[d.k] = val(d.v); mem.set('solo', G.solo); render(); }, span(d) { G.span = d.v; render(); },
   create: () => go('create', { cap: G.cap, opts: G.opts }), solo: () => go('solo', { ...G.solo, opts: G.opts }), damaSolo: () => go('solo', { game: 'dama', level: G.solo.level, opts: G.opts }), damaRoom: () => go('create', { game: 'dama', opts: G.opts }),
-  search(d) { if (d?.act === 'search') G.findGame = d.game || 'domino'; const f = G.findGame === 'dama' ? { ...G.find, cap: 2 } : G.find; if (G.me.coins < f.stake) f.stake = G.find.stake = 0; modal(`${shut()}${G.findGame === 'dama' ? `<h2>${t('dama')}</h2>` : `<h2>${t('whichGame')}</h2><div class="sizes">${[['draw', 'adel', 'drawGame', 'red'], ['fives', 'azniv', 'fives', 'blue']].map(([m, who, name, c]) => `<button class="slab ${c}" data-act="findMode" data-v="${m}" aria-pressed="${f.mode === m}">${face({ avatar: { k: who } })}<span><b>${t(name)}</b><small>${t(who)}</small></span></button>`).join('')}</div><p class="note">${t(f.mode + 'D')}</p><b>${t('howMany')}</b><div class="sizes">${[2, 4].map(k => `<button class="slab ${k === 2 ? 'gold' : 'green'}" data-act="findCap" data-v="${k}" aria-pressed="${f.cap === k}"><span class="dots">${ic('person').repeat(k)}</span><b>${t('nPlayers', num(k))}</b></button>`).join('')}</div>`}
+  konkanSolo: () => go('solo', { game: 'konkan', level: G.solo.level, opts: G.kopts }), konkanRoom: () => go('create', { game: 'konkan', opts: G.kopts }), kopt(d) { G.kopts[d.k] = val(d.v); mem.set('kopts', G.kopts); render(); },
+  ktile(d) { const x = +d.t; G.ks = G.ks.includes(x) ? G.ks.filter(y => y !== x) : [...G.ks, x]; konkanHand(); },
+  kdraw() { const { g, you } = G.room; if (g.turn !== you) return toast(errText('turn'), true); kgo('draw'); },
+  ktake() { const { g, you } = G.room; if (g.turn !== you) return toast(errText('turn'), true); if (g.stage === 'act') return G.ks.length === 1 ? A.kdrop() : toast(errText('drawn'), true); if (!g.canTake) return toast(errText('take'), true); if (g.kk[(you + 3) % 4] && !g.kk[you] && g.took) return modal(`<h2>${t('kTakeB')}</h2><p>${t('kRisk')}</p><div class="col">${btn('ktakeGo', t('kTakeB'), 'red big')}${btn('closeModal', t('cancel'), 'plain big')}</div>`); kgo('take'); },
+  ktakeGo() { closeModal(); kgo('take'); }, kback() { closeModal(); kgo('untake'); },
+  ksort() { const { g, you } = G.room, a = KT.arranged(g); G.korder = a.order; G.ks = g.turn === you && g.stage === 'act' && !g.kk[you] && a.used.length < g.hand.length ? a.used : []; konkanHand(); },
+  async klay() { const p = G.plan; if (!p?.lay) return; G.ks = []; await kgo('lay', { groups: p.lay }); },
+  async kwin() { const w = G.plan?.win; if (!w) return; G.ks = []; if (await kgo('lay', { groups: w.groups })) kgo('drop', { tile: w.last }); },
+  kdrop(d) { const { g, you } = G.room, id = G.ks[0]; if (id === undefined) return; if (g.pend !== null && !g.opened[you] && !d?.sure) return kask(t('kAskText'), t('kYes'), 'kdropGo', btn('kback', t('kBack'), 'green big')); G.ks = []; kgo('drop', { tile: id, sure: !!d?.sure }); },
+  kdropGo() { closeModal(); A.kdrop({ sure: true }); },
+  kmeld(d) { const { g, you } = G.room, id = G.ks[0], m = g.melds[d.v]; if (g.turn !== you) return toast(errText('turn'), true); if (g.stage !== 'act') return toast(errText('drawfirst'), true); if (G.ks.length !== 1) return toast(t('kPick'), true); const down = g.opened[you] || g.kk[you];
+    if (down && KT.steal(m, id, g.jok)) { G.ks = []; return kgo('steal', { meld: +d.v, tile: id }); }
+    if (!KT.add(m, id, g.jok)) return toast(errText('nofit'), true); const b = $(`.meld[data-v="${d.v}"]`)?.getBoundingClientRect(); G.kadd = { meld: +d.v, tile: id, end: b && G.px < b.left + b.width / 2 ? 'L' : 'H', sure: true };
+    if (!down) return kask(t('kAskText'), t('kYes'), 'kaddGo'); A.kaddGo(); },
+  kaddGo() { closeModal(); G.ks = []; kgo('add', G.kadd); },
+  search(d) { if (d?.act === 'search') G.findGame = d.game || 'domino'; const f = G.findGame === 'dama' ? { ...G.find, cap: 2 } : G.findGame === 'konkan' ? { ...G.find, cap: 4 } : G.find; if (G.me.coins < f.stake) f.stake = G.find.stake = 0; modal(`${shut()}${G.findGame !== 'domino' ? `<h2>${t(G.findGame)}</h2>${G.findGame === 'konkan' ? `<p class="note">${t('kFour', num(3))}</p>` : ''}` : `<h2>${t('whichGame')}</h2><div class="sizes">${[['draw', 'adel', 'drawGame', 'red'], ['fives', 'azniv', 'fives', 'blue']].map(([m, who, name, c]) => `<button class="slab ${c}" data-act="findMode" data-v="${m}" aria-pressed="${f.mode === m}">${face({ avatar: { k: who } })}<span><b>${t(name)}</b><small>${t(who)}</small></span></button>`).join('')}</div><p class="note">${t(f.mode + 'D')}</p><b>${t('howMany')}</b><div class="sizes">${[2, 4].map(k => `<button class="slab ${k === 2 ? 'gold' : 'green'}" data-act="findCap" data-v="${k}" aria-pressed="${f.cap === k}"><span class="dots">${ic('person').repeat(k)}</span><b>${t('nPlayers', num(k))}</b></button>`).join('')}</div>`}
     <b>${t('stake')}</b>${stakeChips(f.stake, 'findStake')}<p class="note">${f.stake ? t('pot', num(f.stake * f.cap)) : `${t('myCoins')}: ${num(G.me.coins)}`}</p>${btn('searchFor', ic('globe') + t('find'), 'red big')}`, 'pick'); G.modal = 'size'; },
   findMode(d) { G.find.mode = d.v; mem.set('find', G.find); A.search(); }, findCap(d) { G.find.cap = +d.v; mem.set('find', G.find); A.search(); }, findStake(d) { G.find.stake = +d.v; mem.set('find', G.find); A.search(); },
-  async searchFor() { closeModal(); await go('search', { ...G.find, game: G.findGame }); }, async searchSolo() { const to = G.room?.game === 'dama' ? 'damaSolo' : 'solo'; if (await go('leave')) open(to); },
+  async searchFor() { closeModal(); await go('search', { ...G.find, game: G.findGame }); }, async searchSolo() { const to = { dama: 'damaSolo', konkan: 'konkanSolo' }[G.room?.game] || 'solo'; if (await go('leave')) open(to); },
   joinCode: d => enter(d.v), start: () => go('start'), kick: d => go('kick', { seat: +d.v }), addBot: () => { modal(`${shut()}<h2>${t('level')}</h2><div class="col">${['easy', 'medium', 'hard'].map((l, i) => btn('addBotGo', t(l), ['green', 'gold', 'red'][i] + ' big', `data-v="${l}"`)).join('')}</div>`); },
   addBotGo(d) { closeModal(); go('bot', { level: d.v }); },
   swap(d) { const n = G.room.cap, a = +d.v; go('swap', { a, b: (a + 1) % n }); },
@@ -420,14 +487,13 @@ function showRecovery(c) { mem.set('acct', 1); modal(`<h2>${t('recTitle')}</h2><
 function keepAuth(put) { const n = $('#f-name'), p = $('#f-pass'); if (put) { if (p) p.value = keptPass; return; } if (n) G.fName = n.value; if (p) keptPass = p.value; }
 // Dragging a tile: along the hand to arrange it, onto the table to play it
 const overWood = e => { const b = $('.wood')?.getBoundingClientRect(); return b && e.clientX > b.left && e.clientX < b.right && e.clientY > b.top && e.clientY < b.bottom; };
-document.addEventListener('pointerdown', e => { const el = e.target.closest?.('#hand .tl'); if (!el || G.drag || e.button) return; G.drag = { el, id: e.pointerId, x: e.clientX, y: e.clientY }; });
+document.addEventListener('pointerdown', e => { G.px = e.clientX; const el = e.target.closest?.('#hand .tl'); if (!el || G.drag || e.button) return; G.drag = { el, id: e.pointerId, x: e.clientX, y: e.clientY }; });
 document.addEventListener('pointermove', e => {
   const d = G.drag; if (!d || e.pointerId !== d.id) return;
   if (!d.on) {
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 9) return;
     if (!d.el.isConnected) { const again = $(`#hand [data-t="${d.el.dataset.t}"]`); if (!again) { G.drag = null; return; } d.el = again; }
-    const { g, you } = G.room, id = d.el.dataset.t; d.can = g.phase === 'play' && g.turn === you && g.legal.some(m => m.t === id);
-    G.sel = d.can ? id : null; drawChain(); d.on = true; d.el.classList.add('drag');
+    const { g, you } = G.room, id = d.el.dataset.t; if (g.k === 'konkan') { d.on = true; $('#ms').innerHTML = KT.melds(g, [+id]); } else { d.can = g.phase === 'play' && g.turn === you && g.legal.some(m => m.t === id); G.sel = d.can ? id : null; drawChain(); d.on = true; } d.el.classList.add('drag');
   }
   const { el } = d, h = el.parentElement, mid = b => [b.left + b.width / 2, b.top + b.height / 2];
   if (!h?.isConnected) { G.drag = null; return; }
@@ -442,6 +508,12 @@ document.addEventListener('pointermove', e => {
 });
 function endDrag(e) {
   const d = G.drag; if (!d || e.pointerId !== d.id) return; G.drag = null; if (!d.on) return;
+  if (G.room?.g?.k === 'konkan') { // onto a meld, onto the thrown tiles, or just to another place in the hand
+    G.dragged = Date.now(); if (d.el.isConnected) G.korder = [...d.el.parentElement.children].map(x => +x.dataset.t);
+    const under = e.type === 'pointerup' && overWood(e) ? document.elementsFromPoint(e.clientX, e.clientY) : [], m = under.find(x => x.classList.contains('meld')), pool = under.some(x => x.closest?.('.kpool'));
+    if (!$('.konk')) return; if (m || pool) { G.ks = [+d.el.dataset.t]; G.px = e.clientX; } konkanHand();
+    const { g, you } = G.room; if (m) A.kmeld({ v: m.dataset.v }); else if (pool) { if (g.turn === you && g.stage === 'act') A.kdrop(); else toast(errText(g.turn === you ? 'drawfirst' : 'turn'), true); } return;
+  }
   G.dragged = Date.now(); if (d.el.isConnected) G.order = [...d.el.parentElement.children].map(x => x.dataset.t);
   const spots = d.can && e.type === 'pointerup' && overWood(e) && G.sel === d.el.dataset.t ? [...document.querySelectorAll('.ghost')].map(x => { const b = x.getBoundingClientRect(); return [x, Math.hypot(e.clientX - b.left - b.width / 2, e.clientY - b.top - b.height / 2)]; }).sort((a, b) => a[1] - b[1]) : [];
   if (!G.room?.g || !$('.game')) return;
