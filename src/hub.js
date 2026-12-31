@@ -56,6 +56,16 @@ export class Hub extends DurableObject {
     if (!this.one("SELECT 1 x FROM done WHERE what='bonus1500'")) ctx.storage.transactionSync(() => { this.sql.exec('UPDATE users SET coins=coins+1500'); this.sql.exec("INSERT INTO done VALUES('bonus1500')"); }); // a present to everyone who was here by then, once
     // coins given by the site's owner to one account: [name of the gift, account ID, coins]; each is given once
     for (const [what, pid, n] of [['gift-1', 9113412, 10000]]) if (!this.one('SELECT 1 x FROM done WHERE what=?', what) && this.one('SELECT 1 x FROM users WHERE pid=?', pid)) ctx.storage.transactionSync(() => { this.sql.exec('UPDATE users SET coins=coins+? WHERE pid=?', n, pid); this.sql.exec('INSERT INTO done VALUES(?)', what); });
+    // tables given by the site's owner to one account: [name of the gift, account ID, table]; each is given once and put on their screen as a surprise
+    this.sql.exec('CREATE TABLE IF NOT EXISTS surprises(uid TEXT PRIMARY KEY, tbl TEXT)');
+    for (const [what, pid, id] of [['table-1', 4941137, 'ala']]) {
+      const u = !this.one('SELECT 1 x FROM done WHERE what=?', what) && this.one('SELECT id, owned FROM users WHERE pid=?', pid);
+      if (u) ctx.storage.transactionSync(() => {
+        const owned = u.owned ? u.owned.split(',') : [];
+        if (!owned.includes(id)) this.sql.exec('UPDATE users SET owned=? WHERE id=?', [...owned, id].join(','), u.id);
+        this.sql.exec('INSERT OR REPLACE INTO surprises VALUES(?,?)', u.id, id); this.sql.exec('INSERT INTO done VALUES(?)', what);
+      });
+    }
     this.conns = new Map(); // uid -> Set of sockets
     this.rooms = new Map(); // code -> room
     this.at = new Map();    // uid -> code of the room they sit in
@@ -255,7 +265,7 @@ export class Hub extends DurableObject {
     this.sql.exec('UPDATE users SET seen=? WHERE id=?', Date.now(), u.id);
     const gift = Date.now() >= Math.max(u.gift, u.created) + GIFT_EVERY ? GIFT : 0;
     if (gift) this.sql.exec('UPDATE users SET coins=coins+?, gift=? WHERE id=?', gift, Date.now(), u.id);
-    server.send(JSON.stringify({ t: 'hello', gift, voices: this.voices(), me: this.me(gift ? this.user(u.id) : u), now: Date.now(), notes: this.notes(u.id) }));
+    server.send(JSON.stringify({ t: 'hello', gift, surprise: this.one('SELECT tbl FROM surprises WHERE uid=?', u.id)?.tbl, voices: this.voices(), me: this.me(gift ? this.user(u.id) : u), now: Date.now(), notes: this.notes(u.id) }));
     const r = this.rooms.get(this.at.get(u.id));
     if (r) {
       const s = r.seats.find(x => x?.uid === u.id);
@@ -759,6 +769,7 @@ const ACTIONS = {
     this.sql.exec('UPDATE users SET coins=coins-?, owned=? WHERE id=?', TABLES[id], [...owned, id].join(','), uid);
     return this.me(this.user(uid));
   },
+  surprised(uid) { this.sql.exec('DELETE FROM surprises WHERE uid=?', uid); }, // the present has been seen
   edit(uid, m) {
     const u = this.user(uid);
     if (m.name !== undefined) {
