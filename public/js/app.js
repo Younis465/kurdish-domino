@@ -549,10 +549,12 @@ document.addEventListener('submit', async e => {
 });
 
 // ---------- what the server tells us
+// a table given as a present: it appears by itself, also in the middle of a game, without covering the tiles
+async function surprise(id) { if (!TABLES[id] || !G.me?.owned?.includes(id) || !(await ask('surprised')).ok) return; G.rug = id; mem.set('rug', id); if (G.room?.g && $('#rug')) paintRug(); else if (!G.room && ['menu', 'tables'].includes(G.screen)) render(); S.sfx('win'); confetti(); toast(`🎁 ${t('surprise', t(id))}`); }
 V.setMute(id => G.muted.has(id));
 listen({
   state(ok) { const n = $('#net'); if (ok) { if (!n.hidden) toast(t('backOn')); n.hidden = true; } else { n.hidden = false; n.textContent = t('lost_'); } },
-  hello(m) { S.setVoices(m.voices); G.me = m.me; mem.set('acct', 1); G.notes = m.notes; G.skew = m.now - Date.now(); if (G.wantRoom) { const c = G.wantRoom; G.wantRoom = null; history.replaceState({}, '', '/'); setTimeout(() => enter(c), 50); } if (!G.room && !['edit', 'join', 'friends'].includes(G.screen)) render(); if (V.inVoice()) ask('voice', { on: true });
+  hello(m) { S.setVoices(m.voices); G.me = m.me; if (m.surprise) setTimeout(surprise, 1200, m.surprise); mem.set('acct', 1); G.notes = m.notes; G.skew = m.now - Date.now(); if (G.wantRoom) { const c = G.wantRoom; G.wantRoom = null; history.replaceState({}, '', '/'); setTimeout(() => enter(c), 50); } if (!G.room && !['edit', 'join', 'friends'].includes(G.screen)) render(); if (V.inVoice()) ask('voice', { on: true });
     if (m.gift) { S.sfx('win'); if (G.room || layer.innerHTML) toast(`${t('giftT')}: ${t('gotCoins', num(m.gift))}`); else { modal(`<h2>${t('giftT')}</h2><p class="won">${coin}${t('gotCoins', num(m.gift))}</p><p>${t('giftText', num(m.gift))}</p>${btn('closeModal', t('giftOk'), 'gold big')}`); G.modal = 'gift'; } } },
   room({ room }) {
     const was = G.room; G.room = room;
