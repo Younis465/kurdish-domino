@@ -24,7 +24,10 @@ export function snake(chain, origin, half) {
 }
 // Pick the row width that lets the tiles be largest, changing it only when that really helps.
 export function fit(chain, origin, W, H, max, prev) {
-  const size = h => { const s = snake(chain, origin, h), b = s.box, k = Math.min(W / (Math.max(b.x1 - b.x0, 3) + 4.2), H / (Math.max(b.y1 - b.y0, 2) + 2.6), max); return { s, k, h }; };
+  const size = h => { const s = snake(chain, origin, h), b = s.box;
+    // Leave room for wherever the next tile can go, so the marked places stay on the table too
+    for (const side of ['L', 'R']) for (const d of [true, false]) { const t = s.end(side, d), w = t.flat ? 1 : .5, v = t.flat ? .5 : 1; b.x0 = Math.min(b.x0, t.x - w); b.x1 = Math.max(b.x1, t.x + w); b.y0 = Math.min(b.y0, t.y - v); b.y1 = Math.max(b.y1, t.y + v); }
+    return { s, k: Math.min(W / (b.x1 - b.x0 + .5), H / (b.y1 - b.y0 + .5), max), h }; };
   let best = null;
   for (let h = 3; h <= 15; h += .5) { const c = size(h); if (!best || c.k > best.k + .01) best = c; }
   if (prev) { const p = size(prev); if (p.k * 1.12 >= best.k) return p; }
